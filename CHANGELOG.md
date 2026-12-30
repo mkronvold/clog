@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.3
+
+- Split profits remembers unrecorded costs along with the other inputs, shows unrecorded costs in the breakdown, and labels the result as aUEC per share.
+- Session and trade cards show visited locations as pills under the time range. Image copy includes those pills. CSV copy stays a commodity table.
+- Size the copied card image from the measured location-pill layout so long or numerous pills keep the Total row visible.
+
 ## 0.2.2
 
 - Click a profit amount on the Trades tab to split it: unrecorded costs, an operational share, equal ways, and an optional 0.5% transfer fee. **Copy per share** copies the whole-aUEC amount. `clog split` does the same math for bots.
