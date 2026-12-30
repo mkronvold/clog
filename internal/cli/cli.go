@@ -535,7 +535,7 @@ func cmdSplit(a *app.App, opts options) int {
 
 func splitInputs(a *app.App, opts options) (int64, int64, error) {
 	if opts.session != "" || opts.trade != "" {
-		list, err := a.Sessions("", "", "")
+		list, err := a.Sessions(opts.since, opts.day, opts.channel)
 		if err != nil {
 			return 0, 0, err
 		}
@@ -579,11 +579,7 @@ func parseAmount(raw string) (int64, error) {
 	if strings.TrimSpace(raw) == "" {
 		return 0, nil
 	}
-	_, v, err := split.ParseOp(raw)
-	if err != nil {
-		return 0, err
-	}
-	return int64(v), nil
+	return split.ParseAmount(raw)
 }
 
 func cmdMissions(a *app.App, opts options) int {

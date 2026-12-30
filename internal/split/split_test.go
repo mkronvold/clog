@@ -60,6 +60,31 @@ func TestComputePercentFlatAndUnrecorded(t *testing.T) {
 	}
 }
 
+func TestParseRejectsNonFiniteAndAmountPercent(t *testing.T) {
+	for _, raw := range []string{"NaN", "Inf", "+Inf", "1e309", "nan%"} {
+		if _, _, err := ParseOp(raw); err == nil {
+			t.Fatalf("ParseOp(%q) should fail", raw)
+		}
+	}
+	if _, err := ParseAmount("10%"); err == nil {
+		t.Fatal("percent amount should fail")
+	}
+	n, err := ParseAmount("50k")
+	if err != nil || n != 50000 {
+		t.Fatalf("amount %d %v", n, err)
+	}
+}
+
+func TestPercentBoundaryUsesExactMath(t *testing.T) {
+	got, err := Compute(Input{Purchases: 0, Sales: 100, Op: "55%", Ways: 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Profit != 100 || got.OpAmount != 55 || got.Net != 45 || got.PerShare != 15 {
+		t.Fatalf("55%% of 100 across 3 ways: %+v", got)
+	}
+}
+
 func TestComputeZeroOrNegativeProfit(t *testing.T) {
 	for _, in := range []Input{
 		{Purchases: 500, Sales: 500, Ways: 3, Fee: true},

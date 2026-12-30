@@ -136,6 +136,11 @@ th.sortable:hover { color: var(--text); }
 .modal {
   position: fixed; inset: 0; background: rgba(0,0,0,0.55); display: grid; place-items: center; z-index: 20;
 }
+dialog.split-dialog {
+  border: 1px solid var(--line); color: var(--text); padding: 16px;
+}
+dialog.split-dialog::backdrop { background: rgba(0,0,0,0.55); }
+dialog.split-dialog:not([open]) { display: none; }
 .modal-card {
   width: min(640px, 92vw); max-height: calc(100vh - 48px); overflow: auto;
   background: var(--bg2); border: 1px solid var(--line); border-radius: 12px; padding: 16px;
@@ -181,6 +186,8 @@ button.primary { background: #1d4e57; border-color: #2a7a88; }
 .split-breakdown dt { color: var(--muted); }
 .split-breakdown dd { margin: 0; font-variant-numeric: tabular-nums; }
 .split-share { margin-top: 14px; font-size: 28px; font-weight: 700; color: var(--accent2); }
+#split-note.error { color: var(--bad); }
+#split-copy:disabled { opacity: 0.45; cursor: not-allowed; }
 .trade-card { position: relative; }
 .card-head {
   display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;
