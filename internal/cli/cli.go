@@ -507,6 +507,7 @@ func fmtFPS(s parser.FPSStats) string {
 
 func cmdStatus(a *app.App, opts options) int {
 	a.StartLive()
+	a.WaitTelemetry(1500 * time.Millisecond)
 	st := a.Status()
 	if opts.json {
 		return writeJSON(st)

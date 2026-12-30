@@ -2,6 +2,7 @@ package update
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -36,6 +37,17 @@ func TestCheckNetworkError(t *testing.T) {
 	_, err := Check()
 	if err == nil {
 		t.Fatal("expected network error")
+	}
+}
+
+func TestApplyRejectsConcurrentCall(t *testing.T) {
+	if !applyMu.TryLock() {
+		t.Fatal("mutex should be free")
+	}
+	defer applyMu.Unlock()
+	err := Apply()
+	if !errors.Is(err, ErrUpdateInProgress) {
+		t.Fatalf("got %v", err)
 	}
 }
 

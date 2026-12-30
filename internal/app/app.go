@@ -348,6 +348,14 @@ func localizeSession(s *parser.Session) {
 	}
 }
 
+// WaitTelemetry waits briefly for the first telemetry connection result.
+func (a *App) WaitTelemetry(timeout time.Duration) {
+	if a.Tele == nil {
+		return
+	}
+	a.Tele.WaitFirst(timeout)
+}
+
 func (a *App) Status() Status {
 	st := Status{
 		GameRunning: metrics.GameRunning(),
