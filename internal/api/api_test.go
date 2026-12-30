@@ -13,6 +13,8 @@ func TestStateChangingEndpointsRejectCrossOriginForms(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", dir)
 	t.Setenv("HOME", dir)
+	t.Setenv("APPDATA", dir)
+	t.Setenv("LOCALAPPDATA", dir)
 	a, err := app.Open()
 	if err != nil {
 		t.Fatal(err)
@@ -20,7 +22,7 @@ func TestStateChangingEndpointsRejectCrossOriginForms(t *testing.T) {
 	defer a.Close()
 	h := Handler(a)
 
-	paths := []string{"/api/update/apply", "/api/config", "/api/import", "/api/servers/sort"}
+	paths := []string{"/api/update/apply", "/api/config", "/api/ui-scale", "/api/import", "/api/servers/sort"}
 	for _, path := range paths {
 		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader("update=1"))
 		req.Host = "127.0.0.1:8787"

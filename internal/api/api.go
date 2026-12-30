@@ -147,6 +147,31 @@ func Handler(a *app.App) http.Handler {
 		}
 		writeJSON(w, map[string]any{"ok": true})
 	})
+	mux.HandleFunc("/api/ui-scale", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost && r.Method != http.MethodPut {
+			http.Error(w, "method not allowed", 405)
+			return
+		}
+		if !guardMutation(w, r) {
+			return
+		}
+		var body struct {
+			UIScale int `json:"ui_scale"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		saved, err := config.Update(func(cfg *config.Config) {
+			cfg.UIScale = config.ClampUIScale(body.UIScale)
+		})
+		if err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		a.Cfg.UIScale = saved.UIScale
+		writeJSON(w, map[string]any{"ui_scale": saved.UIScale})
+	})
 	mux.HandleFunc("/api/config", func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case http.MethodGet:
@@ -169,6 +194,11 @@ func Handler(a *app.App) http.Handler {
 			cfg.Window = a.Cfg.Window
 			if cfg.Listen == "" {
 				cfg.Listen = a.Cfg.Listen
+			}
+			if cfg.UIScale == 0 {
+				cfg.UIScale = a.Cfg.UIScale
+			} else {
+				cfg.UIScale = config.ClampUIScale(cfg.UIScale)
 			}
 			if err := a.SaveConfig(cfg); err != nil {
 				http.Error(w, err.Error(), 400)
@@ -290,7 +320,20 @@ func Handler(a *app.App) http.Handler {
 	if err != nil {
 		panic(err)
 	}
-	mux.Handle("/", http.FileServer(http.FS(static)))
+	files := http.FileServer(http.FS(static))
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/" || r.URL.Path == "/index.html" {
+			html, err := webui.IndexHTML(a.Cfg.UIScale)
+			if err != nil {
+				http.Error(w, err.Error(), 500)
+				return
+			}
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = w.Write(html)
+			return
+		}
+		files.ServeHTTP(w, r)
+	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !loopbackHost(r.Host) {
 			http.Error(w, "invalid host", http.StatusForbidden)

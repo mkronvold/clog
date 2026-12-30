@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.5
+
+- Add a UI scale setting from 50% to 200%. Settings has a slider, a number field, and Reset to 100%. Ctrl+=, Ctrl+-, and Ctrl+0 change it, and the value is stored in clog's config. `clog config set ui_scale 125` does the same.
+
 ## 0.2.4
 
 - Collapse session and trade cards to the header, times, location pills, and summary. Collapse all and Expand all sit beside the By session / By trade toggle.

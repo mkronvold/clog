@@ -16,6 +16,7 @@
 }
 
 * { box-sizing: border-box; }
+html { --ui-zoom: 1; zoom: var(--ui-zoom, 1); }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); }
 body { display: flex; flex-direction: column; overflow: hidden; min-width: 0; }
 
@@ -145,15 +146,21 @@ th.sortable .sort-btn {
 .toolbar { display: flex; justify-content: flex-end; margin-bottom: 12px; }
 
 .modal {
-  position: fixed; inset: 0; background: rgba(0,0,0,0.55); display: grid; place-items: center; z-index: 20;
+  position: fixed; inset: 0; background: rgba(0,0,0,0.55); display: grid; place-items: center;
+  overflow: auto; padding: 16px; z-index: 20;
 }
 dialog.split-dialog {
   border: 1px solid var(--line); color: var(--text); padding: 16px;
+  max-width: calc(92vw / var(--ui-zoom, 1));
+  max-height: calc((100vh - 48px) / var(--ui-zoom, 1));
+  overflow: auto;
 }
 dialog.split-dialog::backdrop { background: rgba(0,0,0,0.55); }
 dialog.split-dialog:not([open]) { display: none; }
 .modal-card {
-  width: min(640px, 92vw); max-height: calc(100vh - 48px); overflow: auto;
+  width: min(640px, calc(92vw / var(--ui-zoom, 1)));
+  max-height: calc((100vh - 48px) / var(--ui-zoom, 1));
+  overflow: auto;
   background: var(--bg2); border: 1px solid var(--line); border-radius: 12px; padding: 16px;
 }
 .modal-head { display: flex; justify-content: space-between; align-items: center; }
@@ -169,6 +176,11 @@ dialog.split-dialog:not([open]) { display: none; }
   width: 100%;
 }
 .setting-toggle span { flex: 1; }
+.scale-row input[type="range"] { flex: 1; }
+.scale-row input[type="number"] { width: 72px; }
+button.linkish {
+  background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; font: inherit;
+}
 .modal-head { gap: 8px; }
 .modal-head h2 { margin-right: auto; }
 .telemetry-status { font-size: 18px; overflow-wrap: anywhere; }
