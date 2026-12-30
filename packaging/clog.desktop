@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Citizen Log
+GenericName=Star Citizen log parser
+Comment=Unofficial read-only Star Citizen log parser and session tracker
+Exec=clog
+Icon=clog
+Terminal=false
+Categories=Utility;
+StartupWMClass=clog

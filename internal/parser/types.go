@@ -21,6 +21,7 @@ type Session struct {
 	Player      string       `json:"player,omitempty"`
 	System      SystemInfo   `json:"system"`
 	Perf        PerfInfo     `json:"perf"`
+	ServerFPS   FPSStats     `json:"server_fps,omitempty"`
 	Shards      []ShardJoin  `json:"shards"`
 	Disconnects []Disconnect `json:"disconnects"`
 	Trades      []Trade      `json:"trades"`
@@ -50,6 +51,7 @@ type PerfInfo struct {
 	FPSMax       float64 `json:"fps_max,omitempty"`
 	FPSAvg       float64 `json:"fps_avg,omitempty"`
 	FPSSamples   int     `json:"fps_samples,omitempty"`
+	// FPS* above are Population Manager server FPS samples from Game.log, not client FPS.
 	WorkingSetMB int     `json:"working_set_mb,omitempty"`
 	PeakCommitMB int     `json:"peak_commit_mb,omitempty"`
 }
@@ -64,7 +66,44 @@ type ShardJoin struct {
 	Address     string    `json:"address,omitempty"`
 	Port        int       `json:"port,omitempty"`
 	Again       bool      `json:"again"`
-	ReuseCount  int       `json:"reuse_count"`
+	ServerFPS   FPSStats  `json:"server_fps,omitempty"`
+	fpsSum      float64
+	fpsN        int
+}
+
+// FPSStats is a running average of SERVER frames per second.
+// Source is "telemetry" (game.debug.server.fps) or "log" (Population Manager Stats).
+// Client FPS is never stored here.
+type FPSStats struct {
+	Avg     float64 `json:"avg,omitempty"`
+	Min     float64 `json:"min,omitempty"`
+	Max     float64 `json:"max,omitempty"`
+	Samples int     `json:"samples,omitempty"`
+	Target  float64 `json:"target,omitempty"`
+	Source  string  `json:"source,omitempty"`
+}
+
+// AddSample folds one server FPS reading into the running stats.
+func (s *FPSStats) AddSample(fps float64, source string) {
+	if fps <= 0 {
+		return
+	}
+	if s.Samples == 0 || fps < s.Min {
+		s.Min = fps
+	}
+	if fps > s.Max {
+		s.Max = fps
+	}
+	total := s.Avg*float64(s.Samples) + fps
+	s.Samples++
+	s.Avg = total / float64(s.Samples)
+	if source != "" {
+		if s.Source == "" {
+			s.Source = source
+		} else if s.Source != source {
+			s.Source = "mixed"
+		}
+	}
 }
 
 type Disconnect struct {
@@ -91,7 +130,7 @@ type Mission struct {
 	ID         string    `json:"id"`
 	TitleRaw   string    `json:"title_raw"`
 	Title      string    `json:"title"`
-	Status     string    `json:"status"` // accepted, abandoned, failed, completed
+	Status     string    `json:"status"` // accepted, abandoned, failed, completed, deactivated, withdrawn
 	AcceptedAt time.Time `json:"accepted_at,omitempty"`
 	EndedAt    time.Time `json:"ended_at,omitempty"`
 	RewardAUEC int64     `json:"reward_auec,omitempty"`

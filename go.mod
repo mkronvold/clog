@@ -1,4 +1,4 @@
-module sclog
+module github.com/mkronvold/clog
 
 go 1.26.0
 

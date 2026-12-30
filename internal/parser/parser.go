@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -41,8 +40,9 @@ var (
 	rePSOCache     = regexp.MustCompile(`Loaded PSOCache \(\d+ entries\)\(([0-9.]+)s\)`)
 	reVKCache      = regexp.MustCompile(`Loaded cache \(([0-9.]+)mb\)\(([0-9.]+)s\)`)
 	reLevelLoad    = regexp.MustCompile(`^Level load completed`)
-	reFPS          = regexp.MustCompile(`fps=([0-9.]+)/`)
+	reFPS          = regexp.MustCompile(`fps=([0-9.]+)/([0-9.]+)`)
 	reJoinPU       = regexp.MustCompile(`<Join PU> address\[([^\]]+)\] port\[(\d+)\] shard\[([^\]]+)\]`)
+	reLocationInv  = regexp.MustCompile(`RequestLocationInventory>.*Location\[([^\]]+)\]`)
 	reUpdateShard  = regexp.MustCompile(`Update Shard Id> New Shard Id: ([^.]+)\.`)
 	reDisconnect   = regexp.MustCompile(`<Channel Disconnected> cause=(\d+) reason="([^"]*)".*isRemote=(\d).*gamerules="([^"]*)".*hostType="([^"]*)"`)
 	reBuy          = regexp.MustCompile(`SendCommodityBuyRequest>.*shopName\[([^\]]+)\].*price\[([0-9.]+)\].*resourceGUID\[([^\]]+)\].*quantity\[([0-9.]+)\s*cSCU\]`)
@@ -60,31 +60,46 @@ var (
 	reChannelPath  = regexp.MustCompile(`(?i)[\\/]StarCitizen[\\/](LIVE|PTU|EPTU|HOTFIX|TECH-PREVIEW)[\\/]`)
 )
 
-// OpenReadOnly opens a log for shared reading so a running game is never blocked.
-func OpenReadOnly(path string) (*os.File, error) {
-	return os.Open(path)
+func ParseFile(path string) (*Session, error) {
+	sess, _, err := ParseFileFrom(path, 0)
+	return sess, err
 }
 
-func ParseFile(path string) (*Session, error) {
+// ParseFileFrom parses path starting at byte offset. offset 0 parses the whole file.
+// The returned offset is the file size after a successful read.
+func ParseFileFrom(path string, offset int64) (*Session, int64, error) {
 	f, err := OpenReadOnly(path)
 	if err != nil {
-		return nil, err
+		return nil, offset, err
 	}
 	defer f.Close()
-	return ParseReader(path, f)
+	if offset > 0 {
+		if _, err := f.Seek(offset, io.SeekStart); err != nil {
+			return nil, offset, err
+		}
+	}
+	sess, err := ParseReader(path, f)
+	if err != nil {
+		return nil, offset, err
+	}
+	end, _ := f.Seek(0, io.SeekEnd)
+	return sess, end, nil
 }
 
 func ParseReader(path string, r io.Reader) (*Session, error) {
 	b := NewBuilder(path)
-	sc := bufio.NewScanner(r)
-	// Star Citizen lines can be long (trace URLs).
-	buf := make([]byte, 0, 64*1024)
-	sc.Buffer(buf, 2*1024*1024)
-	for sc.Scan() {
-		b.Feed(sc.Text())
-	}
-	if err := sc.Err(); err != nil {
-		return nil, err
+	br := bufio.NewReaderSize(r, 256*1024)
+	for {
+		line, err := br.ReadString('\n')
+		if len(line) > 0 {
+			b.Feed(strings.TrimRight(line, "\r\n"))
+		}
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return nil, err
+		}
 	}
 	return b.Finish(), nil
 }
@@ -94,13 +109,19 @@ type Builder struct {
 	sess       Session
 	missions   map[string]*Mission
 	order      []string
-	lastTS     time.Time
-	lastLoad   time.Time
-	fpsSum     float64
-	sawQuit    bool
-	sawCrash   bool
-	pendingGPU bool
-	seenDisc   map[string]bool
+	lastTS       time.Time
+	lastLoad     time.Time
+	fpsSum       float64
+	sawQuit      bool
+	sawCrash     bool
+	pendingGPU   bool
+	seenDisc     map[string]bool
+	lastLocation string
+	srvSum       float64
+	srvMin       float64
+	srvMax       float64
+	srvN         int
+	srvTarget    float64
 }
 
 func NewBuilder(path string) *Builder {
@@ -136,7 +157,61 @@ func (b *Builder) Feed(raw string) {
 	} else {
 		ts = b.lastTS
 	}
+	if !interesting(msg) {
+		return
+	}
 	b.parseMsg(ts, msg)
+}
+
+func interesting(msg string) bool {
+	switch {
+	case strings.Contains(msg, "Join PU"),
+		strings.Contains(msg, "Update Shard Id"),
+		strings.Contains(msg, "Channel Disconnected"),
+		strings.Contains(msg, "SendCommodityBuyRequest"),
+		strings.Contains(msg, "SendCommoditySellRequest"),
+		strings.Contains(msg, "RequestLocationInventory"),
+		strings.Contains(msg, "Added notification"),
+		strings.Contains(msg, "EndMission"),
+		strings.Contains(msg, "MissionEnded"),
+		strings.Contains(msg, "Awarded "),
+		strings.Contains(msg, "SystemQuit"),
+		strings.Contains(msg, "System Fast Shutdown"),
+		strings.Contains(msg, "Population Manager Stats"),
+		strings.Contains(msg, "Local time is"),
+		strings.Contains(msg, "FileVersion:"),
+		strings.Contains(msg, "ProductVersion:"),
+		strings.Contains(msg, "Executable:"),
+		strings.Contains(msg, "Host CPU:"),
+		strings.Contains(msg, "Logical CPU Count:"),
+		strings.Contains(msg, "@session:"),
+		strings.Contains(msg, "Branch:"),
+		strings.Contains(msg, "Changelist:"),
+		strings.Contains(msg, "build_version["),
+		strings.Contains(msg, "BackupNameAttachment"),
+		strings.Contains(msg, "physical memory installed"),
+		strings.Contains(msg, "working set"),
+		strings.Contains(msg, "Current display mode"),
+		strings.Contains(msg, "vendor = 0x"),
+		strings.Contains(msg, "Dedicated video memory"),
+		strings.Contains(msg, "DedicatedVidMemMB"),
+		strings.Contains(msg, "Performance Index:"),
+		strings.Contains(msg, "Loaded PSOCache"),
+		strings.Contains(msg, "Loaded cache ("),
+		strings.Contains(msg, "Triggering level load"),
+		strings.Contains(msg, "Level load completed"),
+		strings.Contains(msg, "nickname=\""),
+		strings.Contains(msg, "Fatal Error"),
+		strings.Contains(msg, "EXCEPTION_"),
+		strings.Contains(msg, "GPU crash"),
+		strings.Contains(msg, "device lost"),
+		strings.Contains(msg, "Assertion failed"),
+		strings.Contains(msg, "crash dump"),
+		strings.HasPrefix(msg, "Windows "),
+		strings.HasPrefix(msg, "Linux "):
+		return true
+	}
+	return false
 }
 
 func (b *Builder) Finish() *Session {
@@ -172,6 +247,19 @@ func (b *Builder) Finish() *Session {
 	s.System = b.sess.System
 	if s.Perf.FPSSamples > 0 {
 		s.Perf.FPSAvg = b.fpsSum / float64(s.Perf.FPSSamples)
+	}
+	if b.srvN > 0 {
+		s.ServerFPS = FPSStats{
+			Avg:     b.srvSum / float64(b.srvN),
+			Min:     b.srvMin,
+			Max:     b.srvMax,
+			Samples: b.srvN,
+			Target:  b.srvTarget,
+			Source:  "log",
+		}
+	}
+	for i := range s.Shards {
+		finalizeShardFPS(&s.Shards[i])
 	}
 	if s.SessionUUID != "" {
 		s.ID = s.SessionUUID
@@ -276,18 +364,16 @@ func (b *Builder) parseMsg(ts time.Time, msg string) {
 	if reLevelLoad.MatchString(msg) && !b.lastLoad.IsZero() && !ts.IsZero() {
 		s.Perf.LevelLoadSec = ts.Sub(b.lastLoad).Seconds()
 	}
-	if m := reFPS.FindStringSubmatch(msg); m != nil {
+	if m := reFPS.FindStringSubmatch(msg); m != nil && strings.Contains(msg, "Population Manager Stats") {
+		// Population Manager is server-side AI. fps=A/B is measured server FPS / target, not client FPS.
 		fps, _ := strconv.ParseFloat(m[1], 64)
+		target, _ := strconv.ParseFloat(m[2], 64)
 		if fps > 0 {
-			if s.Perf.FPSSamples == 0 || fps < s.Perf.FPSMin {
-				s.Perf.FPSMin = fps
-			}
-			if fps > s.Perf.FPSMax {
-				s.Perf.FPSMax = fps
-			}
-			b.fpsSum += fps
-			s.Perf.FPSSamples++
+			b.addServerFPS(fps, target)
 		}
+	}
+	if m := reLocationInv.FindStringSubmatch(msg); m != nil {
+		b.lastLocation = m[1]
 	}
 
 	if m := reJoinPU.FindStringSubmatch(msg); m != nil {
@@ -316,6 +402,10 @@ func (b *Builder) parseMsg(ts time.Time, msg string) {
 					Remote:    m[3] == "1",
 					Message:   fmt.Sprintf("Disconnected from server, code %d", code),
 				})
+				// Frontend DisconnectLight (30076) happens while joining; only a PU disconnect ends the visit.
+				if m[4] != "SC_Frontend" {
+					b.closeOpenShard(ts)
+				}
 			}
 		}
 	}
@@ -332,7 +422,7 @@ func (b *Builder) parseMsg(ts time.Time, msg string) {
 			SCU:       cscu / 100.0,
 			AUEC:      int64(price + 0.5),
 			Shop:      m[1],
-			Location:  prettyShop(m[1]),
+			Location:  PrettyShop(m[1], b.lastLocation),
 		})
 	}
 	if m := reSell.FindStringSubmatch(msg); m != nil {
@@ -347,7 +437,7 @@ func (b *Builder) parseMsg(ts time.Time, msg string) {
 			SCU:       qty,
 			AUEC:      int64(amount + 0.5),
 			Shop:      m[1],
-			Location:  prettyShop(m[1]),
+			Location:  PrettyShop(m[1], b.lastLocation),
 		})
 	}
 
@@ -393,6 +483,8 @@ func (b *Builder) parseMsg(ts time.Time, msg string) {
 			st = "failed"
 		case "MISSION_STATE_WITHDRAWN", "MISSION_STATE_ABANDONED":
 			st = "abandoned"
+		case "MISSION_STATE_DEACTIVATED":
+			st = "deactivated"
 		}
 		b.endMission(ts, m[1], st)
 	}
@@ -420,6 +512,15 @@ func (b *Builder) parseMsg(ts time.Time, msg string) {
 	}
 }
 
+func (b *Builder) closeOpenShard(ts time.Time) {
+	s := &b.sess
+	if n := len(s.Shards); n > 0 && s.Shards[n-1].LeftAt.IsZero() && !ts.IsZero() {
+		s.Shards[n-1].LeftAt = ts
+		s.Shards[n-1].DurationSec = int64(ts.Sub(s.Shards[n-1].JoinedAt).Seconds())
+		finalizeShardFPS(&s.Shards[n-1])
+	}
+}
+
 func (b *Builder) addShard(ts time.Time, shard, addr string, port int) {
 	if shard == "" || shard == "local_shard" {
 		return
@@ -444,6 +545,57 @@ func (b *Builder) addShard(ts time.Time, shard, addr string, port int) {
 		Address:    addr,
 		Port:       port,
 	})
+}
+
+func (b *Builder) addServerFPS(fps, target float64) {
+	if b.srvN == 0 || fps < b.srvMin {
+		b.srvMin = fps
+	}
+	if fps > b.srvMax {
+		b.srvMax = fps
+	}
+	b.srvSum += fps
+	b.srvN++
+	if target > 0 {
+		b.srvTarget = target
+	}
+	// Keep session Perf FPS fields as the log server-FPS series for overview fallback.
+	s := &b.sess
+	if s.Perf.FPSSamples == 0 || fps < s.Perf.FPSMin {
+		s.Perf.FPSMin = fps
+	}
+	if fps > s.Perf.FPSMax {
+		s.Perf.FPSMax = fps
+	}
+	b.fpsSum += fps
+	s.Perf.FPSSamples++
+
+	if n := len(s.Shards); n > 0 && s.Shards[n-1].LeftAt.IsZero() {
+		sh := &s.Shards[n-1]
+		if sh.fpsN == 0 || fps < sh.ServerFPS.Min {
+			sh.ServerFPS.Min = fps
+		}
+		if fps > sh.ServerFPS.Max {
+			sh.ServerFPS.Max = fps
+		}
+		sh.fpsSum += fps
+		sh.fpsN++
+		sh.ServerFPS.Samples = sh.fpsN
+		sh.ServerFPS.Source = "log"
+		if target > 0 {
+			sh.ServerFPS.Target = target
+		}
+	}
+}
+
+func finalizeShardFPS(sh *ShardJoin) {
+	if sh.fpsN > 0 {
+		sh.ServerFPS.Avg = sh.fpsSum / float64(sh.fpsN)
+		sh.ServerFPS.Samples = sh.fpsN
+		if sh.ServerFPS.Source == "" {
+			sh.ServerFPS.Source = "log"
+		}
+	}
 }
 
 func (b *Builder) acceptMission(ts time.Time, id, titleRaw string) {
@@ -537,32 +689,56 @@ func RegionFromShard(shard string) (string, string) {
 		return "", shard
 	}
 	code := parts[1]
-	names := map[string]string{
-		"use1b": "US East",
-		"use1":  "US East",
-		"usw2":  "US West",
-		"usw1":  "US West",
-		"euw1b": "EU West",
-		"euw1":  "EU West",
-		"euw2":  "EU West",
-		"euc1":  "EU Central",
-		"apse1": "Asia Southeast",
-		"apse2": "Asia Southeast",
-		"aus1":  "Australia",
-		"sae1":  "South America",
-	}
-	if n, ok := names[code]; ok {
+	if n, ok := regionNameFor(code); ok {
 		return code, n
 	}
-	// Fallback: letters prefix.
-	prefix := strings.TrimRightFunc(code, func(r rune) bool { return unicode.IsDigit(r) || r == 'b' })
-	return code, prefix
+	prefix := strings.TrimRightFunc(code, func(r rune) bool { return unicode.IsDigit(r) || r == 'a' || r == 'b' || r == 'c' })
+	if n, ok := regionNameFor(prefix); ok {
+		return code, n
+	}
+	if prefix != "" {
+		return code, prefix
+	}
+	return code, code
 }
 
-func prettyShop(shop string) string {
-	s := strings.TrimPrefix(shop, "SCShop_")
-	s = strings.ReplaceAll(s, "_", " ")
-	return s
+func regionNameFor(code string) (string, bool) {
+	names := map[string]string{
+		"use1b": "US East", "use1": "US East", "use": "US East",
+		"usw2": "US West", "usw1": "US West", "usw": "US West",
+		"euw1b": "EU West", "euw1": "EU West", "euw2": "EU West", "euw": "EU West",
+		"euc1": "EU Central", "euc": "EU Central",
+		"ape1a": "Asia Pacific East", "ape1": "Asia Pacific East", "ape": "Asia Pacific East",
+		"apse2a": "Australia", "apse2": "Australia", "apse1": "Australia", "apse": "Australia",
+		"aus1": "Australia", "aus": "Australia",
+		"sae1": "South America", "sae": "South America",
+		"apse1a": "Asia Southeast",
+	}
+	n, ok := names[code]
+	return n, ok
+}
+
+// RegionShort is the compact label used in tables (AP East, AU, …).
+func RegionShort(code string) string {
+	switch {
+	case strings.HasPrefix(code, "ape"):
+		return "AP East"
+	case strings.HasPrefix(code, "apse"):
+		return "AU"
+	case strings.HasPrefix(code, "use"):
+		return "US East"
+	case strings.HasPrefix(code, "usw"):
+		return "US West"
+	case strings.HasPrefix(code, "euw"):
+		return "EU West"
+	case strings.HasPrefix(code, "euc"):
+		return "EU Central"
+	default:
+		if n, ok := regionNameFor(code); ok {
+			return n
+		}
+		return code
+	}
 }
 
 func channelFromPath(p string) string {
@@ -591,6 +767,10 @@ func mapCompletion(c string) string {
 		return "abandoned"
 	case "fail", "failed":
 		return "failed"
+	case "deactivate", "deactivated":
+		return "deactivated"
+	case "withdraw", "withdrawn":
+		return "withdrawn"
 	default:
 		return strings.ToLower(c)
 	}

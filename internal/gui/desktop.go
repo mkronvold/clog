@@ -8,11 +8,14 @@ import (
 	"io/fs"
 	"time"
 
-	"sclog/internal/app"
-	"sclog/internal/config"
-	"sclog/internal/find"
-	"sclog/internal/query"
-	"sclog/internal/webui"
+	"github.com/mkronvold/clog/internal/app"
+	"github.com/mkronvold/clog/internal/config"
+	"github.com/mkronvold/clog/internal/find"
+	"github.com/mkronvold/clog/internal/metrics"
+	"github.com/mkronvold/clog/internal/query"
+	"github.com/mkronvold/clog/internal/update"
+	"github.com/mkronvold/clog/internal/webui"
+	"github.com/mkronvold/clog/build"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -44,7 +47,7 @@ func Run() error {
 		startState = options.Maximised
 	}
 	err = wails.Run(&options.App{
-		Title:            "sclog",
+		Title:            "Citizen Log",
 		Width:            cfg.Window.Width,
 		Height:           cfg.Window.Height,
 		MinWidth:         900,
@@ -64,7 +67,8 @@ func Run() error {
 			DisableWindowIcon:    false,
 		},
 		Linux: &linux.Options{
-			ProgramName:         "sclog",
+			Icon:                build.AppIconPNG,
+			ProgramName:         "clog",
 			WebviewGpuPolicy:    linux.WebviewGpuPolicyOnDemand,
 			WindowIsTranslucent: false,
 		},
@@ -155,9 +159,11 @@ func (d *Desktop) GetTrades(day string) (any, error) {
 		return nil, err
 	}
 	return map[string]any{
+		"by":             "session",
 		"trades":         query.Trades(list),
 		"pnl_by_day":     query.PnLByDay(list),
 		"pnl_by_session": query.PnLBySession(list),
+		"pnl_runs":       query.TradeRuns(list),
 	}, nil
 }
 
@@ -194,6 +200,19 @@ func (d *Desktop) SaveConfig(cfg config.Config) error {
 }
 
 func (d *Desktop) FindInstalls() []find.Install { return find.Search() }
+
+func (d *Desktop) CheckUpdate() (any, error) { return update.Check() }
+
+func (d *Desktop) ApplyUpdate() error { return update.Apply() }
+
+func (d *Desktop) PassphraseStatus() any {
+	found := d.app.PassphraseStatus()
+	return map[string]any{"found": found.Found, "source": found.Source}
+}
+
+func (d *Desktop) RefreshSizes() {
+	metrics.RefreshSizes(d.app.Cfg.GameDir, d.app.Cfg.ShaderCacheDir)
+}
 
 func (d *Desktop) ValidateDir(path string) (find.Install, error) {
 	return find.Resolve(path)

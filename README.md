@@ -1,19 +1,23 @@
-# sclog
+# Citizen Log
 
 Unofficial, non-commercial Star Citizen log parser and session tracker. This tool is not affiliated with, endorsed by, or sponsored by Roberts Space Industries or Cloud Imperium Games. Star Citizen, Roberts Space Industries, and Cloud Imperium Games are trademarks of their respective owners.
 
-sclog is **strictly read-only** with respect to the game: it never writes, locks, renames, or modifies the game folder, `user.cfg`, or any other game file. Logs are opened read-only. Tool data (SQLite database and `config.json`) lives under the OS user config directory (`%AppData%\sclog` on Windows, `$XDG_CONFIG_HOME/sclog` or `~/.config/sclog` on Linux).
+The command and short name are **clog**. Citizen Log is **strictly read-only** with respect to the game: it never writes, locks, renames, or modifies the game folder, `user.cfg`, `attributes.xml`, or any other game file. Logs and profile files are opened read-only. Tool data (SQLite database and `config.json`) lives under the OS user config directory (`%AppData%\clog` on Windows, `$XDG_CONFIG_HOME/clog` or `~/.config/clog` on Linux).
+
+If an older `sclog` config directory exists and no `clog` directory does, Citizen Log copies the old settings and database forward once. The old directory is left untouched.
 
 ## What it does
 
 - Parses `Game.log` and `logbackups/` even when the game is not running
 - Tracks one session per launch: start, end, duration, build/version/branch, normal vs crash
-- Records shard joins (region, time on shard) and flags reuse with an `again` tag plus reuse counts per shard and region
+- Records shard joins (region, time on shard). The `again` tag means this join's shard equals the immediately previous shard join, including across session boundaries
 - Records disconnects (for example `Disconnected from server, code 30076`)
-- Records commodity buys/sells and per-run / per-day P&L
-- Records missions (accepted / abandoned / failed / completed) and strips HUD markup for display
-- Shows overview stats: system header, FPS, channel size, shader cache, disk free, screenshots, live process metrics
+- Records commodity buys/sells and profit by session, session per hour, trade run, and trade run per hour
+- Records missions and normalizes status to `accepted`, `completed`, `abandoned`, `failed`, `deactivated`, or `withdrawn`
+- Shows overview stats: system header, server FPS, channel size, shader cache, disk free, screenshots, live process metrics
 - Optional Star Citizen 5.0 telemetry via local gRPC (`TelemetryStream` only; never `TriggerGameAction`)
+
+Times in the CLI, UI, and day rollups use the machine's local timezone. JSON timestamps are RFC3339 with the local offset, plus a local `day` field. Session-day P&L stays keyed by the session start's local date, so a sale just after midnight stays with the session that earned it.
 
 ## GUI vs CLI
 
@@ -21,157 +25,150 @@ One binary:
 
 | Invocation | Behaviour |
 |---|---|
-| `sclog` or `sclog gui` | Native desktop window (Wails v2, frameless, custom title bar) |
-| `sclog sessions`, `trades`, `missions`, `servers`, `status`, `watch`, `import`, `serve`, `find` | Headless. No window and no webview init. Safe for bots, terminals, and SSH |
-| `sclog serve` | Optional localhost read-only JSON API plus the same web UI in a browser |
+| `clog` or `clog gui` | Native desktop window (Wails v2, frameless, custom title bar) |
+| `clog sessions`, `trades`, `missions`, `servers`, `status`, `watch`, `import`, `serve`, `find` | Headless. No window and no webview init. Safe for bots, terminals, and SSH |
+| `clog serve` | Optional localhost read-only JSON API plus the same web UI in a browser |
 
-The desktop window title bar (right side, left to right): **Pin** (always-on-top, persisted), **Settings**, **Minimize**, **Maximize/Restore**, **Close**. The bar is draggable; double-click toggles maximize. Window size, position, maximised state, and pin state are remembered.
-
-Settings include game folder **Browse** (native directory dialog in the GUI), **Find it** search, shader cache folder, and telemetry passphrase.
+The desktop window title is **Citizen Log**. Title bar (right side, left to right): **Pin**, **Settings**, **Minimize**, **Maximize/Restore**, **Close**.
 
 ## Install / build
 
-### Windows amd64
+Version is injected at build time:
 
-WebView2 is required at runtime (present on current Windows 10/11). The release binary is built with `-H windowsgui` so launching the GUI does not flash a console. CLI subcommands attach to the parent console and print there.
-
-```bat
-go build -tags desktop,production -ldflags "-H windowsgui" -o sclog.exe ./cmd/sclog
+```bash
+go build -ldflags "-X github.com/mkronvold/clog/internal/version.Version=0.1.0" ...
 ```
 
-A Windows installer is not built in this repo; ship `sclog.exe` as a single file.
+Untagged local builds report `dev`.
+
+### Windows amd64
+
+WebView2 is required at runtime. The Windows icon is embedded from `cmd/clog/rsrc_windows_amd64.syso` (generated from `build/windows/icon.ico`).
+
+```bat
+go build -tags desktop,production -ldflags "-H windowsgui -X github.com/mkronvold/clog/internal/version.Version=0.1.0" -o clog.exe ./cmd/clog
+```
 
 ### Linux amd64 GUI
 
-The GUI build needs **CGO** and **WebKitGTK 4.1** (`libwebkit2gtk-4.1-dev` to compile, `libwebkit2gtk-4.1-0` at runtime):
-
 ```bash
 sudo apt-get install gcc libgtk-3-dev libwebkit2gtk-4.1-dev
-CGO_ENABLED=1 go build -tags desktop,production,webkit2_41 -o sclog ./cmd/sclog
+CGO_ENABLED=1 go build -tags desktop,production,webkit2_41 -ldflags "-X github.com/mkronvold/clog/internal/version.Version=0.1.0" -o clog ./cmd/clog
 ```
 
-The GUI binary dynamically links `libwebkit2gtk-4.1.so.0`. If those libraries are missing, the process cannot start — including CLI subcommands on that same binary — because the dynamic linker loads them before `main`.
+The Linux window icon comes from `build/appicon.png`. A desktop entry is in `packaging/clog.desktop` with `packaging/clog.png`.
 
-### Linux CLI-only (bots / SSH / no webkit)
+### Linux CLI-only
 
 ```bash
-CGO_ENABLED=0 go build -tags nogui -o sclog ./cmd/sclog
+CGO_ENABLED=0 go build -tags nogui -o clog ./cmd/clog
 ```
-
-This build is static, needs no webkit, and runs every subcommand. `sclog` / `sclog gui` print that the build has no GUI; use `sclog serve` if you want the web UI.
 
 ### Make targets
 
 ```bash
 make test
-make linux-gui    # dist/sclog-linux-amd64
-make linux-cli    # dist/sclog-cli-linux-amd64
-make windows      # dist/sclog-windows-amd64.exe
+make linux-gui    # dist/clog-linux-amd64
+make linux-cli    # dist/clog-cli-linux-amd64
+make windows      # dist/clog-windows-amd64.exe
 ```
-
-Linux AppImage packaging is not built; use the tarball/`dist` binaries.
 
 ## Game folder
 
-Example layout: `D:\Games\Roberts Space Industries\StarCitizen\LIVE`. A path such as `C:\Games` may be a junction to `D:\Games`. sclog resolves junctions/symlinks and reports the real path once.
+Example layout: `D:\Games\Roberts Space Industries\StarCitizen\LIVE`. clog resolves junctions/symlinks and reports the real path once.
 
-Configure with:
+**Find it** checks these first, then falls back to a bounded deeper scan only if nothing is found:
 
-- Settings → Browse / Find it
-- `--game-dir PATH`
-- `config.json` key `game_dir`
-
-A valid folder contains `Game.log` and/or `logbackups`. Parent folders (`StarCitizen`, `Roberts Space Industries`) resolve to `LIVE` when present. LIVE / PTU / EPTU are separate channels.
-
-**Find it** scans:
-
-- Windows: `X:\Program Files\Roberts Space Industries`, `X:\Games\...`, and a bounded search of fixed drives
-- Linux: Wine, Lutris, and Steam/Proton prefixes under `$HOME`, then `drive_c/Program Files/Roberts Space Industries`
-
-Shader cache defaults to `%LOCALAPPDATA%\Star Citizen` (Wine equivalent on Linux) and is configurable.
+- `C:\Program Files\Roberts Space Industries`, `C:\Games\Roberts Space Industries`, and the same on other fixed drives
+- WSL/Linux: `/mnt/c/Program Files/...`, `/mnt/c/Games/...`, `/mnt/d/Games/...`, and other `/mnt/<drive>` mounts
+- Wine, Lutris, and Steam/Proton prefixes
 
 ## CLI
 
-Human tables by default. `--json` for bots. Exit codes: `0` success, `1` error, `2` usage.
+Human tables by default. `--json` for bots.
 
 ```bash
-sclog import testdata/logs
-sclog sessions --since 7d --json
-sclog trades --day 2026-12-29 --json
-sclog missions --status completed --json
-sclog servers --json
-sclog status --json
-sclog watch --json          # NDJSON
-sclog serve                 # http://127.0.0.1:8787
+clog import testdata/logs
+clog sessions --since 7d --json
+clog trades --day 2026-12-29 --by trade-hour --json
+clog missions --status completed --json
+clog servers --json
+clog status --json
+clog watch --json
+clog serve
+clog --version
+clog --check
+clog --update
+clog --autoupdate=false
 ```
 
-Global flags: `--game-dir`, `--json`.
+`--by` accepts `session`, `session-hour`, `trade`, or `trade-hour`.
+
+Exit codes: `0` success, `1` error, `2` usage, `10` update available (`--check`).
+
+Global flags: `--game-dir`, `--json`, `--version` / `-v`, `--check`, `--update`, `--autoupdate=true|false`.
 
 ### JSON schemas
 
-`sessions --json` — array of session objects:
+Timestamps are RFC3339 with the machine's local offset. Trade and mission rows include a local `day`.
 
-```json
-{
-  "id": "uuid",
-  "started_at": "RFC3339 UTC",
-  "ended_at": "RFC3339 UTC",
-  "duration_sec": 7278,
-  "local_offset_sec": -21600,
-  "build": "13486822",
-  "version": "5.0.205.51942",
-  "branch": "sc-alpha-5.0.0",
-  "channel": "LIVE",
-  "ended": "normal|crash|unknown|running",
-  "shards": [{"shard": "pub_euw1b_13459838_270", "region": "euw1b", "region_name": "EU West", "again": false, "reuse_count": 1, "duration_sec": 7200}],
-  "disconnects": [{"code": 30076, "message": "Disconnected from server, code 30076"}],
-  "trades": [{"side": "buy|sell", "commodity": "Medical Supplies", "scu": 357, "auec": 1927554}],
-  "missions": [{"id": "...", "title": "...", "title_raw": "...", "status": "completed", "reward_auec": 219500}]
-}
-```
+`trades --json` includes `trades`, `pnl_by_day`, `pnl_by_session`, `pnl_runs`, and `view` for the selected `--by` mode.
 
-`trades --json`:
+`servers --json` includes per-shard and per-region `server_fps` (`avg`, `min`, `max`, `samples`, `source`). `source` is `telemetry`, `log`, or `mixed`. Client FPS is never reported as server FPS.
 
-```json
-{
-  "trades": [{"at": "...", "side": "buy", "commodity": "...", "scu": 0, "auec": 0, "session_id": "...", "day": "YYYY-MM-DD"}],
-  "pnl_by_day": [{"day": "YYYY-MM-DD", "cost": 0, "sale": 0, "profit": 0, "buy_scu": 0, "auec_per_hour": 0, "commodities": [{"commodity": "...", "cost": 0, "sale": 0, "profit": 0, "margin": 0, "profit_per_scu": 0}]}],
-  "pnl_by_session": []
-}
-```
+`status --json` returns quickly. Channel and shader-cache sizes are cached and refreshed in the background about hourly.
 
-`missions --json` — array of missions with `session_id`, `day`, `status`, `title`, `reward_auec`.
+## Profit views
 
-`servers --json` — `{"servers":[{"shard","region","region_name","joins","reuse_count","total_sec","last_joined"}], "regions":[...]}`.
+- **by session**: cost, sales, profit, and margin for each game session
+- **by session per hour**: session profit divided by session duration
+- **by trade**: a run from the first buy to the last matching sell of those goods
+- **by trade per hour**: run profit divided by the run span (first buy to last sell)
 
-`status --json` — `game_running`, `current_shard`, `session_id`, `session_pnl`, `metrics`, `telemetry`.
+The 29 Dec fixture run is 23:08 to 00:22 local (about 74 min) with profit 1,024,243 aUEC, about 830k aUEC/h.
 
-`watch --json` — NDJSON events: `{"type":"status|session_start|session_update","at":"...","session_id":"...","payload":{...}}`.
+## Server FPS
 
-`serve` binds localhost only. Documented bot endpoints are GET `/api/sessions`, `/api/trades`, `/api/missions`, `/api/servers`, `/api/status`, `/api/overview`. The web UI also uses local helper routes for settings.
+The Telemetry API exposes `game.debug.server.fps` (`ServerPerformance.fps`, mean server frames per second). While telemetry is connected, clog samples that field about every 8 seconds and keeps a running average, minimum, and sample count per session and per shard visit.
 
-## Telemetry (optional)
+Game.log `<Population Manager Stats> ... fps=48.0/20 ...` is the fallback. The first number is measured **server** FPS; the second is the server FPS target (typically 20). Those lines come from the server-side population manager. They are not client FPS.
 
-1. In game: **Options → Comms, FOIP, VR & Head Tracking → Game Telemetry = Yes**. Copy **Game Telemetry Passphrase**.
-2. Paste the passphrase in sclog Settings.
-3. Default address `127.0.0.1:2942`.
+## Updates
 
-sclog connects only while a passphrase is configured, downsamples the ~20 Hz stream to 1 Hz for display, and may call `ListTriggerableActions` for status. It never calls `TriggerGameAction`.
+GitHub Releases on `mkronvold/clog` are the update source. `--check` reports whether a newer release exists. `--update` downloads the matching asset, verifies SHA256 against `checksums.txt`, and replaces the running binary. On Windows the running exe is renamed aside first.
 
-Vendored protos: `proto/sc/game/telemetry/v1/`. The Star Citizen SDK files under `third_party/starcitizen-sdk/` and the generated telemetry protobuf files are under RSI's Star Citizen Developer Terms; the license is included at `third_party/starcitizen-sdk/LICENSE`.
+Auto-update is off by default. When enabled, clog checks at most once a day at startup.
 
-## Log formats handled
+To cut a release, push a tag such as `v0.2.0`. The GitHub Actions workflow builds the Windows GUI exe, Linux GUI, and Linux CLI, then uploads those binaries plus `checksums.txt`.
 
-- Backup names: `Game Build(13486822) 26 Dec 26 (14 08 31).log` and `backup_build13486822_2026-12-26_140831_2f41.log`
-- Header: build, `@session` UUID, branch, `Local time is HH:MM:SS MM/DD/YY`, CPU/GPU/RAM/OS/resolution
-- Shard: `<Join PU> ... shard[pub_use1b_13459838_160]` and `<Update Shard Id>`
-- Disconnect: `<Channel Disconnected> cause=30076 reason="DisconnectLight"` (display string is synthesised)
-- Trades: `SendCommodityBuyRequest` (quantity in cSCU) and `SendCommoditySellRequest` (quantity in SCU); commodity names from resource GUID
-- Missions: `Contract Accepted`, `EndMission`, `MissionEnded`, `Awarded N aUEC`
+## Telemetry passphrase
+
+The official docs say that if `server.game.telemetry.passphrase` is empty, the game creates a passphrase and saves it in the player profile. Other tools read `GameTelemetryPassphrase` from `<channel>/USER/Client/0/Profiles/default/attributes.xml`. clog does the same, read-only, and also checks `user.cfg` for an explicit passphrase. Settings shows `found in <file>` when that succeeds. Manual entry remains available as an override, including for another machine.
+
+Game.log itself only shows that telemetry is enabled and listening on `127.0.0.1:2942`; it does not contain the passphrase.
+
+## Regions
+
+Shard codes map as follows: `use` US East, `euw` EU West, `ape` Asia Pacific East (AP East), `apse` Australia (AU). Unknown codes fall back to the raw code.
+
+## Mission status
+
+| Log value | Stored status |
+|---|---|
+| accepted / Contract Accepted | `accepted` |
+| Complete / MISSION_STATE_COMPLETED | `completed` |
+| Abandon / MISSION_STATE_ABANDONED | `abandoned` |
+| Fail / MISSION_STATE_FAILED | `failed` |
+| Deactivate / MISSION_STATE_DEACTIVATED | `deactivated` |
+| MISSION_STATE_WITHDRAWN | `withdrawn` |
+
+## Import
+
+Re-imports skip unchanged files using path + size + mtime fingerprints. Game.log is reparsed when its size or mtime changes. The first import of a large backup folder is a one-time cost; later imports only parse new or changed files.
 
 ## Read-only guarantee
 
-- Game logs opened with `os.Open` (read-only)
+- Game logs and profile files opened read-only with shared access
 - No writes under the game directory
 - Config and SQLite only under the user config dir
 - `serve` is localhost-only
@@ -182,14 +179,12 @@ Vendored protos: `proto/sc/game/telemetry/v1/`. The Star Citizen SDK files under
 go test ./...
 ```
 
-Golden checks cover the anonymized fixture excerpts in `testdata/logs/`, including the 29 Dec 2026 evening trades: 513 SCU bought for 2,987,354 aUEC, sales 4,011,597 aUEC, profit 1,024,243 aUEC.
-
 ## Support & privacy
 
-Support is via GitHub issues: https://github.com/mkronvold/sclog/issues
+Support: https://github.com/mkronvold/clog/issues
 
-sclog stores data only locally (config and SQLite under the user config directory). It sends nothing anywhere. Optional telemetry stays on the device: sclog talks only to the game's local telemetry service on localhost.
+Citizen Log stores data only locally. Optional telemetry stays on the device.
 
 ## License
 
-sclog's own code is MIT licensed; see `LICENSE`. That license does not cover `third_party/starcitizen-sdk/` or the generated files in `internal/telemetry/pb/`, which remain under the Star Citizen Developer Terms.
+Citizen Log's own code is MIT licensed; see `LICENSE`. That license does not cover `third_party/starcitizen-sdk/` or the generated files in `internal/telemetry/pb/`, which remain under the Star Citizen Developer Terms.

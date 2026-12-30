@@ -9,26 +9,35 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"sclog/internal/app"
-	"sclog/internal/parser"
-	"sclog/internal/query"
+	"github.com/mkronvold/clog/internal/app"
+	"github.com/mkronvold/clog/internal/config"
+	"github.com/mkronvold/clog/internal/parser"
+	"github.com/mkronvold/clog/internal/query"
+	"github.com/mkronvold/clog/internal/update"
+	"github.com/mkronvold/clog/internal/version"
 )
 
 const (
-	ExitOK    = 0
-	ExitError = 1
-	ExitUsage = 2
+	ExitOK              = 0
+	ExitError           = 1
+	ExitUsage           = 2
+	ExitUpdateAvailable = 10
 )
 
 type options struct {
-	json    bool
-	gameDir string
-	since   string
-	day     string
-	status  string
-	channel string
-	listen  string
-	session string
+	json       bool
+	gameDir    string
+	since      string
+	day        string
+	status     string
+	channel    string
+	listen     string
+	session    string
+	by         string
+	check      bool
+	doUpdate   bool
+	autoupdate string
+	showVer    bool
 }
 
 func Run(args []string) int {
@@ -37,6 +46,19 @@ func Run(args []string) int {
 		fmt.Fprintln(os.Stderr, err)
 		printUsage(os.Stderr)
 		return ExitUsage
+	}
+	if opts.showVer {
+		fmt.Println("clog " + version.Version)
+		return ExitOK
+	}
+	if opts.check {
+		return cmdCheck(opts)
+	}
+	if opts.doUpdate {
+		return cmdUpdate()
+	}
+	if opts.autoupdate != "" {
+		return cmdAutoUpdate(opts.autoupdate)
 	}
 	if len(rest) == 0 {
 		printUsage(os.Stderr)
@@ -54,8 +76,8 @@ func Run(args []string) int {
 	case "help", "-h", "--help":
 		printUsage(os.Stdout)
 		return ExitOK
-	case "version":
-		fmt.Println("sclog 0.1.0")
+	case "version", "--version", "-v":
+		fmt.Println("clog " + version.Version)
 		return ExitOK
 	}
 
@@ -117,6 +139,17 @@ func parseGlobal(args []string) (options, []string, error) {
 			opts.gameDir = strings.TrimPrefix(a, "--game-dir=")
 		case a == "--help" || a == "-h":
 			rest = append(rest, "help")
+		case a == "--version" || a == "-v":
+			opts.showVer = true
+		case a == "--check":
+			opts.check = true
+		case a == "--update":
+			opts.doUpdate = true
+		case a == "--autoupdate" && i+1 < len(args):
+			i++
+			opts.autoupdate = args[i]
+		case strings.HasPrefix(a, "--autoupdate="):
+			opts.autoupdate = strings.TrimPrefix(a, "--autoupdate=")
 		default:
 			rest = append(rest, args[i:]...)
 			return opts, rest, nil
@@ -187,6 +220,14 @@ func parseCmd(opts options, args []string) (options, []string, error) {
 			opts.session = v
 		case strings.HasPrefix(a, "--session="):
 			opts.session = strings.TrimPrefix(a, "--session=")
+		case a == "--by":
+			v, err := need()
+			if err != nil {
+				return opts, nil, err
+			}
+			opts.by = v
+		case strings.HasPrefix(a, "--by="):
+			opts.by = strings.TrimPrefix(a, "--by=")
 		case a == "--game-dir":
 			v, err := need()
 			if err != nil {
@@ -203,28 +244,85 @@ func parseCmd(opts options, args []string) (options, []string, error) {
 }
 
 func printUsage(w io.Writer) {
-	fmt.Fprint(w, `sclog — unofficial Star Citizen log parser and session tracker (read-only)
+	fmt.Fprint(w, `clog — unofficial Star Citizen log parser and session tracker (read-only)
 
 Usage:
-  sclog                         Open the native desktop window
-  sclog gui                     Open the native desktop window
-  sclog sessions [--since 7d] [--day YYYY-MM-DD] [--json]
-  sclog trades [--day YYYY-MM-DD] [--session ID] [--json]
-  sclog missions [--status completed|abandoned|failed|accepted] [--json]
-  sclog servers [--json]
-  sclog status [--json]
-  sclog watch [--json]
-  sclog import [dir]
-  sclog serve [--listen 127.0.0.1:8787]
-  sclog find [--json]
+  clog                         Open the native desktop window
+  clog gui                     Open the native desktop window
+  clog sessions [--since 7d] [--day YYYY-MM-DD] [--json]
+  clog trades [--day YYYY-MM-DD] [--session ID] [--by session|session-hour|trade|trade-hour] [--json]
+  clog missions [--status completed|abandoned|failed|accepted|deactivated|withdrawn] [--json]
+  clog servers [--json]
+  clog status [--json]
+  clog watch [--json]
+  clog import [dir]
+  clog serve [--listen 127.0.0.1:8787]
+  clog find [--json]
+  clog version
+  clog --version
+  clog --check
+  clog --update
+  clog --autoupdate=true|false
 
 Global flags:
   --game-dir PATH   Override the configured game channel folder
   --json            Machine-readable output
   --help            Show this help
+  --version, -v     Print the build version
+  --check           Report whether a newer GitHub Release exists
+  --update          Download, verify SHA256, and replace this binary
+  --autoupdate=BOOL Persist the auto-update setting (default false)
 
-Exit codes: 0 success, 1 error, 2 usage
+Exit codes: 0 success, 1 error, 2 usage, 10 update available (--check)
 `)
+}
+
+func cmdCheck(opts options) int {
+	res, err := update.Check()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return ExitError
+	}
+	if opts.json {
+		_ = json.NewEncoder(os.Stdout).Encode(res)
+	} else if res.Available {
+		fmt.Printf("update available: %s -> %s\n", res.Current, res.Latest)
+	} else {
+		fmt.Printf("up to date: %s\n", res.Current)
+	}
+	if res.Available {
+		return ExitUpdateAvailable
+	}
+	return ExitOK
+}
+
+func cmdUpdate() int {
+	if err := update.Apply(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return ExitError
+	}
+	fmt.Println("updated")
+	return ExitOK
+}
+
+func cmdAutoUpdate(v string) int {
+	on := v == "true" || v == "1" || v == "yes"
+	if v != "true" && v != "false" && v != "1" && v != "0" && v != "yes" && v != "no" {
+		fmt.Fprintln(os.Stderr, "--autoupdate requires true or false")
+		return ExitUsage
+	}
+	cfg, err := config.Load()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return ExitError
+	}
+	cfg.AutoUpdate = on
+	if err := config.Save(cfg); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return ExitError
+	}
+	fmt.Printf("autoupdate=%v\n", on)
+	return ExitOK
 }
 
 func cmdSessions(a *app.App, opts options) int {
@@ -240,7 +338,7 @@ func cmdSessions(a *app.App, opts options) int {
 	fmt.Fprintln(w, "START\tDURATION\tVERSION\tENDED\tSHARDS\tTRADES\tMISSIONS\tID")
 	for _, s := range list {
 		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%d\t%d\t%d\t%s\n",
-			localStamp(s), parser.FormatDuration(s.DurationSec), parser.DisplayVersion(&s), s.Ended,
+			parser.FormatLocalShort(s.StartedAt), parser.FormatDuration(s.DurationSec), parser.DisplayVersion(&s), s.Ended,
 			len(s.Shards), len(s.Trades), len(s.Missions), s.ID)
 	}
 	w.Flush()
@@ -262,30 +360,61 @@ func cmdTrades(a *app.App, opts options) int {
 		}
 		list = filtered
 	}
+	by := opts.by
+	if by == "" {
+		by = "session"
+	}
 	rows := query.Trades(list)
 	pnlDay := query.PnLByDay(list)
 	pnlSess := query.PnLBySession(list)
+	runs := query.TradeRuns(list)
 	if opts.json {
 		return writeJSON(map[string]any{
+			"by":             by,
 			"trades":         rows,
 			"pnl_by_day":     pnlDay,
 			"pnl_by_session": pnlSess,
+			"pnl_runs":       runs,
+			"view":           query.PnLView(list, by),
 		})
 	}
 	w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
 	fmt.Fprintln(w, "TIME\tSIDE\tCOMMODITY\tSCU\tAUEC\tLOCATION\tDAY")
 	for _, t := range rows {
 		fmt.Fprintf(w, "%s\t%s\t%s\t%.2f\t%d\t%s\t%s\n",
-			t.At.UTC().Format(time.RFC3339), t.Side, t.Commodity, t.SCU, t.AUEC, t.Location, t.Day)
+			t.LocalAt, t.Side, t.Commodity, t.SCU, t.AUEC, t.Location, t.Day)
 	}
 	w.Flush()
 	fmt.Println()
-	fmt.Println("P&L by day")
-	for _, g := range pnlDay {
-		fmt.Printf("  %s  cost %d  sale %d  profit %d  %.0f aUEC/h\n", g.Day, g.Cost, g.Sale, g.Profit, g.AUECPerHour)
-		for _, c := range g.Commodities {
-			fmt.Printf("    %s  buy %.0f SCU / %d  sell %.0f SCU / %d  profit %d  margin %.1f%%  %.0f /SCU\n",
-				c.Commodity, c.BuySCU, c.Cost, c.SellSCU, c.Sale, c.Profit, c.Margin*100, c.ProfitPerSCU)
+	switch by {
+	case "session-hour":
+		fmt.Println("P&L by session per hour")
+		for _, g := range pnlSess {
+			fmt.Printf("  %s  profit %d  %.0f aUEC/h  %s\n", g.Day, g.Profit, g.AUECPerHour, parser.FormatDuration(g.DurationSec))
+		}
+	case "trade", "trade-hour":
+		fmt.Println("P&L by trade run")
+		for _, r := range runs {
+			rate := ""
+			if by == "trade-hour" {
+				rate = fmt.Sprintf("  %.0f aUEC/h", r.AUECPerHour)
+			}
+			fmt.Printf("  %s → %s  cost %d  sale %d  profit %d  margin %.1f%%%s\n",
+				r.StartedAt, r.EndedAt, r.Cost, r.Sale, r.Profit, r.Margin*100, rate)
+			for _, c := range r.Commodities {
+				fmt.Printf("    %s  buy %.0f SCU / %d  sell %.0f SCU / %d  profit %d  %.0f /SCU\n",
+					c.Commodity, c.BuySCU, c.Cost, c.SellSCU, c.Sale, c.Profit, c.ProfitPerSCU)
+			}
+		}
+	default:
+		fmt.Println("P&L by session")
+		for _, g := range pnlSess {
+			fmt.Printf("  %s  cost %d  sale %d  profit %d  margin %.1f%%\n", g.Day, g.Cost, g.Sale, g.Profit, g.Margin*100)
+		}
+		fmt.Println()
+		fmt.Println("P&L by day")
+		for _, g := range pnlDay {
+			fmt.Printf("  %s  cost %d  sale %d  profit %d  %.0f aUEC/h\n", g.Day, g.Cost, g.Sale, g.Profit, g.AUECPerHour)
 		}
 	}
 	return ExitOK
@@ -304,7 +433,11 @@ func cmdMissions(a *app.App, opts options) int {
 	w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
 	fmt.Fprintln(w, "ACCEPTED\tSTATUS\tREWARD\tTITLE")
 	for _, m := range rows {
-		fmt.Fprintf(w, "%s\t%s\t%d\t%s\n", m.AcceptedAt.UTC().Format(time.RFC3339), m.Status, m.RewardAUEC, m.Title)
+		stamp := m.LocalAt
+		if stamp == "" {
+			stamp = parser.FormatLocal(m.AcceptedAt)
+		}
+		fmt.Fprintf(w, "%s\t%s\t%d\t%s\n", stamp, m.Status, m.RewardAUEC, m.Title)
 	}
 	w.Flush()
 	return ExitOK
@@ -322,17 +455,24 @@ func cmdServers(a *app.App, opts options) int {
 		return writeJSON(map[string]any{"servers": servers, "regions": regions})
 	}
 	w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(w, "SHARD\tREGION\tJOINS\tREUSE\tTIME")
+	fmt.Fprintln(w, "SHARD\tREGION\tJOINS\tTIME\tSERVER FPS\tSOURCE")
 	for _, s := range servers {
-		fmt.Fprintf(w, "%s\t%s\t%d\t%d\t%s\n", s.Shard, s.RegionName, s.Joins, s.ReuseCount, parser.FormatDuration(s.TotalSec))
+		fmt.Fprintf(w, "%s\t%s\t%d\t%s\t%s\t%s\n", s.Shard, s.RegionName, s.Joins, parser.FormatDuration(s.TotalSec), fmtFPS(s.ServerFPS), s.ServerFPS.Source)
 	}
 	w.Flush()
 	fmt.Println()
 	fmt.Println("Regions")
 	for _, r := range regions {
-		fmt.Printf("  %s  joins %d  reuse %d  %s\n", r.RegionName, r.Joins, r.ReuseCount, parser.FormatDuration(r.TotalSec))
+		fmt.Printf("  %s  joins %d  %s  server fps %s (%s)\n", r.RegionName, r.Joins, parser.FormatDuration(r.TotalSec), fmtFPS(r.ServerFPS), r.ServerFPS.Source)
 	}
 	return ExitOK
+}
+
+func fmtFPS(s parser.FPSStats) string {
+	if s.Samples == 0 {
+		return "—"
+	}
+	return fmt.Sprintf("%.1f avg / %.1f min (%d)", s.Avg, s.Min, s.Samples)
 }
 
 func cmdStatus(a *app.App, opts options) int {
@@ -346,8 +486,9 @@ func cmdStatus(a *app.App, opts options) int {
 	fmt.Printf("game_dir: %s\n", st.GameDir)
 	fmt.Printf("session: %s\n", st.SessionID)
 	fmt.Printf("shard: %s\n", st.CurrentShard)
-	fmt.Printf("last_played: %s\n", st.LastPlayed)
+	fmt.Printf("last_played: %s\n", st.LastPlayedLocal)
 	fmt.Printf("session_pnl: profit %d  cost %d  sale %d\n", st.SessionPnL.Profit, st.SessionPnL.Cost, st.SessionPnL.Sale)
+	fmt.Printf("server_fps: %s (%s)\n", fmtFPS(st.ServerFPS), st.ServerFPS.Source)
 	fmt.Printf("telemetry: %s\n", st.Telemetry.Status)
 	return ExitOK
 }
@@ -362,15 +503,15 @@ func cmdWatch(a *app.App, opts options) int {
 			_ = enc.Encode(ev)
 			return
 		}
-		fmt.Printf("%s %s %s\n", ev.At.Format(time.RFC3339), ev.Type, ev.SessionID)
+		fmt.Printf("%s %s %s\n", parser.FormatLocal(ev.At), ev.Type, ev.SessionID)
 	}
-	emit(parser.Event{Type: "status", At: time.Now().UTC(), Payload: a.Status()})
+	emit(parser.Event{Type: "status", At: time.Now(), Payload: a.Status()})
 	for {
 		select {
 		case ev := <-a.Events:
 			emit(ev)
 		case <-tick.C:
-			emit(parser.Event{Type: "status", At: time.Now().UTC(), Payload: a.Status()})
+			emit(parser.Event{Type: "status", At: time.Now(), Payload: a.Status()})
 		}
 	}
 }
@@ -386,7 +527,6 @@ func cmdImport(a *app.App, path string) int {
 }
 
 func cmdFind(opts options) int {
-	// imported lazily via app to keep find in one place
 	return runFind(opts)
 }
 
@@ -398,8 +538,4 @@ func writeJSON(v any) int {
 		return ExitError
 	}
 	return ExitOK
-}
-
-func localStamp(s parser.Session) string {
-	return parser.LocalTime(s.StartedAt, s.LocalOffset).Format("2006-01-02 15:04")
 }

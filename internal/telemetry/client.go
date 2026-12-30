@@ -5,7 +5,7 @@ import (
 	"sync"
 	"time"
 
-	"sclog/internal/telemetry/pb"
+	"github.com/mkronvold/clog/internal/telemetry/pb"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
@@ -22,7 +22,8 @@ type Snapshot struct {
 	Player        string  `json:"player,omitempty"`
 	UEC           int64   `json:"uec,omitempty"`
 	Location      string  `json:"location,omitempty"`
-	FPS           float64 `json:"fps,omitempty"`
+	FPS           float64 `json:"fps,omitempty"` // client FPS from game.debug.fps
+	ServerFPS     float64 `json:"server_fps,omitempty"`
 	FrameTimeMS   float64 `json:"frame_time_ms,omitempty"`
 	Shard         string  `json:"shard,omitempty"`
 	Speed         float64 `json:"speed,omitempty"`
@@ -123,9 +124,12 @@ func fromFrame(frame *pb.TelemetryStreamResponse) Snapshot {
 		s.GameState = g.GetState().String()
 		s.GameMode = g.GetGameMode()
 		if d := g.GetDebug(); d != nil {
-			s.FPS = float64(d.GetFps())
+			s.FPS = float64(d.GetFps()) // client FPS
 			s.FrameTimeMS = float64(d.GetFrameTimeMs())
 			s.Shard = d.GetShardId()
+			if srv := d.GetServer(); srv != nil {
+				s.ServerFPS = float64(srv.GetFps())
+			}
 		}
 	}
 	if a := frame.GetActor(); a != nil {

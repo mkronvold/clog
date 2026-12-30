@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"os"
 
-	"sclog/internal/find"
+	"github.com/mkronvold/clog/internal/find"
 )
 
 func runFind(opts options) int {

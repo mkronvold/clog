@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="Citizen Log">
+  <rect width="1024" height="1024" rx="192" fill="#0e1014"/>
+  <circle cx="512" cy="512" r="392" fill="#161a21" stroke="#3ec6d8" stroke-width="48"/>
+  <circle cx="512" cy="512" r="300" fill="none" stroke="#1d4e57" stroke-width="28"/>
+  <!-- spiral drain slots -->
+  <path d="M512 212 A300 300 0 0 1 812 512" fill="none" stroke="#3ec6d8" stroke-width="36" stroke-linecap="round"/>
+  <path d="M812 512 A300 300 0 0 1 512 812" fill="none" stroke="#3ec6d8" stroke-width="36" stroke-linecap="round"/>
+  <path d="M512 812 A300 300 0 0 1 212 512" fill="none" stroke="#3ec6d8" stroke-width="36" stroke-linecap="round"/>
+  <path d="M212 512 A300 300 0 0 1 512 212" fill="none" stroke="#7ad0a8" stroke-width="28" stroke-linecap="round"/>
+  <path d="M512 292 A220 220 0 0 1 732 512" fill="none" stroke="#3ec6d8" stroke-width="28" stroke-linecap="round"/>
+  <path d="M732 512 A220 220 0 0 1 512 732" fill="none" stroke="#3ec6d8" stroke-width="28" stroke-linecap="round"/>
+  <path d="M512 732 A220 220 0 0 1 292 512" fill="none" stroke="#3ec6d8" stroke-width="28" stroke-linecap="round"/>
+  <path d="M512 372 A140 140 0 0 1 652 512" fill="none" stroke="#7ad0a8" stroke-width="24" stroke-linecap="round"/>
+  <path d="M652 512 A140 140 0 0 1 512 652" fill="none" stroke="#7ad0a8" stroke-width="24" stroke-linecap="round"/>
+  <circle cx="512" cy="512" r="56" fill="#0e1014" stroke="#3ec6d8" stroke-width="16"/>
+  <!-- stars -->
+  <circle cx="250" cy="250" r="10" fill="#e6edf5"/>
+  <circle cx="790" cy="230" r="8" fill="#e6edf5"/>
+  <circle cx="820" cy="760" r="9" fill="#e6edf5"/>
+  <circle cx="220" cy="760" r="7" fill="#e6edf5"/>
+  <!-- tiny cargo crate pulled toward the drain -->
+  <g transform="translate(700 300) rotate(18)">
+    <rect x="0" y="0" width="72" height="56" rx="6" fill="#c9a227"/>
+    <path d="M0 18 H72 M24 0 V56" stroke="#0e1014" stroke-width="6"/>
+  </g>
+</svg>

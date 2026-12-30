@@ -23,6 +23,8 @@ type Config struct {
 	Listen              string      `json:"listen"`
 	TelemetryPassphrase string      `json:"telemetry_passphrase,omitempty"`
 	TelemetryAddr       string      `json:"telemetry_addr"`
+	AutoUpdate          bool        `json:"auto_update"`
+	LastUpdateCheck     string      `json:"last_update_check,omitempty"`
 	Window              WindowState `json:"window"`
 }
 
@@ -43,11 +45,91 @@ func Dir() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	dir := filepath.Join(base, "sclog")
+	dir := filepath.Join(base, "clog")
+	if err := migrateFromSclog(base, dir); err != nil {
+		return "", err
+	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
 	return dir, nil
+}
+
+// migrateFromSclog copies an existing sclog config/data directory into clog
+// when the new directory does not exist yet. The old directory is left in place.
+func migrateFromSclog(base, dest string) error {
+	if st, err := os.Stat(dest); err == nil && st.IsDir() {
+		return nil
+	}
+	src := filepath.Join(base, "sclog")
+	st, err := os.Stat(src)
+	if err != nil || !st.IsDir() {
+		return nil
+	}
+	if err := os.MkdirAll(dest, 0o755); err != nil {
+		return err
+	}
+	entries, err := os.ReadDir(src)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		from := filepath.Join(src, e.Name())
+		name := e.Name()
+		if name == "sclog.db" {
+			name = "clog.db"
+		}
+		to := filepath.Join(dest, name)
+		if e.IsDir() {
+			if err := copyDir(from, to); err != nil {
+				return err
+			}
+			continue
+		}
+		if err := copyFile(from, to); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func copyFile(src, dest string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.OpenFile(dest, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
+	}
+	defer out.Close()
+	_, err = out.ReadFrom(in)
+	return err
+}
+
+func copyDir(src, dest string) error {
+	if err := os.MkdirAll(dest, 0o755); err != nil {
+		return err
+	}
+	entries, err := os.ReadDir(src)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		from := filepath.Join(src, e.Name())
+		to := filepath.Join(dest, e.Name())
+		if e.IsDir() {
+			if err := copyDir(from, to); err != nil {
+				return err
+			}
+			continue
+		}
+		if err := copyFile(from, to); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func Path() (string, error) {
@@ -63,7 +145,7 @@ func DBPath() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, "sclog.db"), nil
+	return filepath.Join(dir, "clog.db"), nil
 }
 
 func Load() (Config, error) {

@@ -1,15 +1,24 @@
 package store
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
-	"sclog/internal/query"
+	"github.com/mkronvold/clog/internal/query"
 )
 
-func TestImportSamplesAndReuse(t *testing.T) {
+func TestMain(m *testing.M) {
+	if loc, err := time.LoadLocation("America/Chicago"); err == nil {
+		time.Local = loc
+	}
+	os.Exit(m.Run())
+}
+
+func TestImportSamplesAndConsecutiveAgain(t *testing.T) {
 	dir := t.TempDir()
-	st, err := Open(filepath.Join(dir, "sclog.db"))
+	st, err := Open(filepath.Join(dir, "clog.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,16 +37,23 @@ func TestImportSamplesAndReuse(t *testing.T) {
 	if len(sessions) != 11 {
 		t.Fatalf("sessions %d", len(sessions))
 	}
-	again := 0
+	foundSameSession := false
+	foundAcrossSessions := false
 	for _, s := range sessions {
-		for _, sh := range s.Shards {
-			if sh.Again {
-				again++
+		if len(s.Shards) >= 2 && s.Shards[0].Shard == s.Shards[1].Shard && s.Shards[1].Again {
+			foundSameSession = true
+		}
+		if s.SourceName == "backup_build13486822_2026-12-26_175004_35c0.log" {
+			if len(s.Shards) == 1 && s.Shards[0].Again {
+				foundAcrossSessions = true
 			}
 		}
 	}
-	if again == 0 {
-		t.Fatal("expected shard reuse tagged again")
+	if !foundSameSession {
+		t.Fatal("expected consecutive same-shard join in one session tagged again")
+	}
+	if !foundAcrossSessions {
+		t.Fatal("expected consecutive same-shard join across sessions tagged again")
 	}
 	day := query.PnLByDay(sessions)
 	var found bool
@@ -51,5 +67,29 @@ func TestImportSamplesAndReuse(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("missing Dec 29 pnl: %+v", day)
+	}
+}
+
+func TestIncrementalImportSkipsUnchanged(t *testing.T) {
+	dir := t.TempDir()
+	st, err := Open(filepath.Join(dir, "clog.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	src := filepath.Join("..", "..", "testdata", "logs")
+	n1, err := ImportPath(st, src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n2, err := ImportPath(st, src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n1 != 11 {
+		t.Fatalf("first import %d", n1)
+	}
+	if n2 != 0 {
+		t.Fatalf("second import should skip unchanged files, got %d", n2)
 	}
 }
