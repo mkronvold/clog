@@ -1,6 +1,7 @@
 package find
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -78,86 +79,112 @@ func RealPath(p string) (string, error) {
 }
 
 func Search() []Install {
-	var candidates []string
-	if runtime.GOOS == "windows" {
-		candidates = append(candidates, windowsCandidates()...)
-	} else {
-		candidates = append(candidates, linuxCandidates()...)
-	}
-	return dedupe(candidates)
+	return SearchContext(context.Background())
 }
 
-func windowsCandidates() []string {
+func SearchContext(ctx context.Context) []Install {
+	fast := fastCandidates()
+	if hit := dedupe(fast); len(hit) > 0 {
+		return hit
+	}
+	if ctx.Err() != nil {
+		return nil
+	}
+	return dedupe(deepCandidates(ctx))
+}
+
+func fastCandidates() []string {
 	var out []string
-	for _, drive := range windowsDrives() {
-		roots := []string{
-			filepath.Join(drive, "Program Files", "Roberts Space Industries"),
-			filepath.Join(drive, "Program Files (x86)", "Roberts Space Industries"),
-			filepath.Join(drive, "Games", "Roberts Space Industries"),
-			filepath.Join(drive, "Games"),
-			filepath.Join(drive, "Roberts Space Industries"),
-			filepath.Join(drive, "StarCitizen"),
+	for _, root := range driveRoots() {
+		for _, rel := range []string{
+			filepath.Join("Program Files", "Roberts Space Industries"),
+			filepath.Join("Program Files (x86)", "Roberts Space Industries"),
+			filepath.Join("Games", "Roberts Space Industries"),
+			filepath.Join("Games"),
+			filepath.Join("Roberts Space Industries"),
+			filepath.Join("StarCitizen"),
+		} {
+			out = append(out, channelDirs(filepath.Join(root, rel))...)
 		}
-		for _, r := range roots {
-			out = append(out, channelDirs(r)...)
+	}
+	out = append(out, winePrefixChannels()...)
+	return out
+}
+
+func deepCandidates(ctx context.Context) []string {
+	var out []string
+	for _, root := range driveRoots() {
+		if ctx.Err() != nil {
+			return out
 		}
-		out = append(out, boundedSearch(drive, 5)...)
+		out = append(out, boundedSearch(ctx, root, 4)...)
 	}
 	return out
 }
 
-func linuxCandidates() []string {
+func driveRoots() []string {
+	var roots []string
+	if runtime.GOOS == "windows" {
+		roots = append(roots, windowsDrives()...)
+	}
+	// WSL and native Linux: Windows drives are mounted at /mnt/<letter>.
+	for c := 'a'; c <= 'z'; c++ {
+		mnt := filepath.Join("/mnt", string(c))
+		if st, err := os.Stat(mnt); err == nil && st.IsDir() {
+			roots = append(roots, mnt)
+		}
+	}
+	return roots
+}
+
+func winePrefixChannels() []string {
 	home, _ := os.UserHomeDir()
-	var out []string
-	prefixes := []string{
-		filepath.Join(home, ".wine"),
-		filepath.Join(home, ".local", "share", "wineprefixes"),
-		filepath.Join(home, "Games"),
-		filepath.Join(home, ".lutris"),
-		filepath.Join(home, "Games", "star-citizen"),
-	}
-	// Lutris prefixes
-	lutris := filepath.Join(home, "Games")
-	_ = filepath.Walk(lutris, func(path string, info os.FileInfo, err error) error {
-		if err != nil || info == nil || !info.IsDir() {
-			return nil
-		}
-		if info.Name() == "drive_c" {
-			prefixes = append(prefixes, filepath.Dir(path))
-			return filepath.SkipDir
-		}
-		return nil
-	})
-	// Steam / Proton
-	steam := []string{
-		filepath.Join(home, ".steam", "steam", "steamapps", "compatdata"),
-		filepath.Join(home, ".local", "share", "Steam", "steamapps", "compatdata"),
-	}
-	for _, s := range steam {
-		entries, _ := os.ReadDir(s)
+	var prefixes []string
+	if home != "" {
+		prefixes = append(prefixes,
+			filepath.Join(home, ".wine"),
+			filepath.Join(home, ".local", "share", "wineprefixes"),
+			filepath.Join(home, "Games", "star-citizen"),
+		)
+		lutris := filepath.Join(home, "Games")
+		entries, _ := os.ReadDir(lutris)
 		for _, e := range entries {
-			if e.IsDir() {
-				prefixes = append(prefixes, filepath.Join(s, e.Name(), "pfx"))
+			if !e.IsDir() {
+				continue
+			}
+			driveC := filepath.Join(lutris, e.Name(), "drive_c")
+			if st, err := os.Stat(driveC); err == nil && st.IsDir() {
+				prefixes = append(prefixes, filepath.Join(lutris, e.Name()))
+			}
+		}
+		for _, steam := range []string{
+			filepath.Join(home, ".steam", "steam", "steamapps", "compatdata"),
+			filepath.Join(home, ".local", "share", "Steam", "steamapps", "compatdata"),
+		} {
+			ents, _ := os.ReadDir(steam)
+			for _, e := range ents {
+				if e.IsDir() {
+					prefixes = append(prefixes, filepath.Join(steam, e.Name(), "pfx"))
+				}
 			}
 		}
 	}
+	var out []string
 	for _, p := range prefixes {
 		driveC := filepath.Join(p, "drive_c")
 		if st, err := os.Stat(driveC); err != nil || !st.IsDir() {
-			// maybe p itself is a game folder
 			out = append(out, channelDirs(p)...)
 			continue
 		}
 		out = append(out, channelDirs(filepath.Join(driveC, "Program Files", "Roberts Space Industries"))...)
 		out = append(out, channelDirs(filepath.Join(driveC, "Program Files (x86)", "Roberts Space Industries"))...)
-		out = append(out, boundedSearch(driveC, 6)...)
+		out = append(out, channelDirs(filepath.Join(driveC, "Games", "Roberts Space Industries"))...)
 	}
 	return out
 }
 
 func channelDirs(root string) []string {
 	var out []string
-	// root may be RSI folder, StarCitizen folder, or channel folder
 	candidates := []string{
 		root,
 		filepath.Join(root, "StarCitizen"),
@@ -177,10 +204,13 @@ func channelDirs(root string) []string {
 	return out
 }
 
-func boundedSearch(root string, maxDepth int) []string {
+func boundedSearch(ctx context.Context, root string, maxDepth int) []string {
 	var out []string
 	root = filepath.Clean(root)
 	_ = filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		if err != nil || info == nil {
 			return nil
 		}
@@ -210,7 +240,7 @@ func boundedSearch(root string, maxDepth int) []string {
 func skipDir(name string) bool {
 	switch strings.ToLower(name) {
 	case "windows", "winsxs", "$recycle.bin", "system volume information", "data", "bin64",
-		"node_modules", ".git", "programdata", "appdata", "recovery":
+		"node_modules", ".git", "programdata", "appdata", "recovery", "users":
 		return true
 	}
 	return false
@@ -253,7 +283,6 @@ func dedupe(paths []string) []Install {
 		if err != nil {
 			continue
 		}
-		// Prefer the real path as the displayed path so a junctioned folder collapses to the resolved location.
 		inst.Path = real
 		inst.RealPath = real
 		key := strings.ToLower(real)
@@ -281,10 +310,6 @@ func windowsDrives() []string {
 		if st, err := os.Stat(d); err == nil && st.IsDir() {
 			drives = append(drives, string(c)+`:`)
 		}
-	}
-	if len(drives) == 0 {
-		// Not on Windows; still allow tests to call this.
-		return nil
 	}
 	return drives
 }
@@ -343,7 +368,6 @@ func ShaderCacheCandidates(gameDir string) []string {
 			out = append(out, filepath.Join(local, "Star Citizen"))
 		}
 	}
-	// Wine: walk up to drive_c
 	p := gameDir
 	for i := 0; i < 8 && p != "" && p != string(os.PathSeparator); i++ {
 		if strings.EqualFold(filepath.Base(p), "drive_c") {
@@ -361,6 +385,16 @@ func ShaderCacheCandidates(gameDir string) []string {
 			break
 		}
 		p = filepath.Dir(p)
+	}
+	// WSL: shader cache lives under the Windows user profile on /mnt/c.
+	for c := 'a'; c <= 'z'; c++ {
+		users := filepath.Join("/mnt", string(c), "Users")
+		entries, _ := os.ReadDir(users)
+		for _, e := range entries {
+			if e.IsDir() {
+				out = append(out, filepath.Join(users, e.Name(), "AppData", "Local", "Star Citizen"))
+			}
+		}
 	}
 	return out
 }

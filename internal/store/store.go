@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync"
 	"time"
 
-	"sclog/internal/parser"
+	"github.com/mkronvold/clog/internal/parser"
 
 	_ "modernc.org/sqlite"
 )
@@ -55,7 +57,8 @@ CREATE TABLE IF NOT EXISTS sessions (
   quit_reason TEXT,
   player TEXT,
   system_json TEXT,
-  perf_json TEXT
+  perf_json TEXT,
+  server_fps_json TEXT
 );
 CREATE TABLE IF NOT EXISTS shards (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -69,7 +72,8 @@ CREATE TABLE IF NOT EXISTS shards (
   address TEXT,
   port INTEGER,
   again INTEGER,
-  reuse_count INTEGER
+  reuse_count INTEGER,
+  server_fps_json TEXT
 );
 CREATE TABLE IF NOT EXISTS disconnects (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -115,17 +119,37 @@ CREATE TABLE IF NOT EXISTS awards (
 CREATE TABLE IF NOT EXISTS imports (
   path TEXT PRIMARY KEY,
   session_id TEXT,
-  imported_at TEXT
+  imported_at TEXT,
+  size INTEGER,
+  mtime INTEGER,
+  byte_offset INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_sessions_started ON sessions(started_at);
 CREATE INDEX IF NOT EXISTS idx_shards_session ON shards(session_id);
 CREATE INDEX IF NOT EXISTS idx_trades_session ON trades(session_id);
 CREATE INDEX IF NOT EXISTS idx_missions_session ON missions(session_id);
 `)
-	return err
+	if err != nil {
+		return err
+	}
+	s.addColumn("sessions", "server_fps_json", "TEXT")
+	s.addColumn("shards", "server_fps_json", "TEXT")
+	s.addColumn("imports", "size", "INTEGER")
+	s.addColumn("imports", "mtime", "INTEGER")
+	s.addColumn("imports", "byte_offset", "INTEGER")
+	return nil
+}
+
+func (s *Store) addColumn(table, col, typ string) {
+	_, _ = s.db.Exec("ALTER TABLE " + table + " ADD COLUMN " + col + " " + typ)
 }
 
 func (s *Store) UpsertSession(sess *parser.Session) error {
+	return s.upsertSession(sess, true)
+}
+
+func (s *Store) upsertSession(sess *parser.Session, recompute bool) error {
+	s.mergeTelemetryFPS(sess)
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err
@@ -134,19 +158,21 @@ func (s *Store) UpsertSession(sess *parser.Session) error {
 
 	sys, _ := json.Marshal(sess.System)
 	perf, _ := json.Marshal(sess.Perf)
+	sfps, _ := json.Marshal(sess.ServerFPS)
 	_, err = tx.Exec(`INSERT INTO sessions (
 		id, source_path, source_name, session_uuid, started_at, ended_at, duration_sec, local_offset_sec,
-		build, version, branch, channel, ended, quit_reason, player, system_json, perf_json
-	) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+		build, version, branch, channel, ended, quit_reason, player, system_json, perf_json, server_fps_json
+	) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 	ON CONFLICT(id) DO UPDATE SET
 		source_path=excluded.source_path, source_name=excluded.source_name, session_uuid=excluded.session_uuid,
 		started_at=excluded.started_at, ended_at=excluded.ended_at, duration_sec=excluded.duration_sec,
 		local_offset_sec=excluded.local_offset_sec, build=excluded.build, version=excluded.version,
 		branch=excluded.branch, channel=excluded.channel, ended=excluded.ended, quit_reason=excluded.quit_reason,
-		player=excluded.player, system_json=excluded.system_json, perf_json=excluded.perf_json
+		player=excluded.player, system_json=excluded.system_json, perf_json=excluded.perf_json,
+		server_fps_json=excluded.server_fps_json
 	`, sess.ID, sess.SourcePath, sess.SourceName, sess.SessionUUID, fmtTime(sess.StartedAt), fmtTime(sess.EndedAt),
 		sess.DurationSec, sess.LocalOffset, sess.Build, sess.Version, sess.Branch, sess.Channel, sess.Ended,
-		sess.QuitReason, sess.Player, string(sys), string(perf))
+		sess.QuitReason, sess.Player, string(sys), string(perf), string(sfps))
 	if err != nil {
 		return err
 	}
@@ -156,9 +182,10 @@ func (s *Store) UpsertSession(sess *parser.Session) error {
 		}
 	}
 	for _, sh := range sess.Shards {
-		if _, err := tx.Exec(`INSERT INTO shards (session_id, shard, region, region_name, joined_at, left_at, duration_sec, address, port, again, reuse_count)
-			VALUES (?,?,?,?,?,?,?,?,?,?,?)`, sess.ID, sh.Shard, sh.Region, sh.RegionName, fmtTime(sh.JoinedAt), fmtTime(sh.LeftAt),
-			sh.DurationSec, sh.Address, sh.Port, boolToInt(sh.Again), sh.ReuseCount); err != nil {
+		shFPS, _ := json.Marshal(sh.ServerFPS)
+		if _, err := tx.Exec(`INSERT INTO shards (session_id, shard, region, region_name, joined_at, left_at, duration_sec, address, port, again, reuse_count, server_fps_json)
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`, sess.ID, sh.Shard, sh.Region, sh.RegionName, fmtTime(sh.JoinedAt), fmtTime(sh.LeftAt),
+			sh.DurationSec, sh.Address, sh.Port, boolToInt(sh.Again), 0, string(shFPS)); err != nil {
 			return err
 		}
 	}
@@ -186,51 +213,97 @@ func (s *Store) UpsertSession(sess *parser.Session) error {
 			return err
 		}
 	}
-	if _, err := tx.Exec(`INSERT INTO imports (path, session_id, imported_at) VALUES (?,?,?)
-		ON CONFLICT(path) DO UPDATE SET session_id=excluded.session_id, imported_at=excluded.imported_at`,
-		sess.SourcePath, sess.ID, time.Now().UTC().Format(time.RFC3339)); err != nil {
+	size, mtime := fileFingerprint(sess.SourcePath)
+	if _, err := tx.Exec(`INSERT INTO imports (path, session_id, imported_at, size, mtime, byte_offset) VALUES (?,?,?,?,?,?)
+		ON CONFLICT(path) DO UPDATE SET session_id=excluded.session_id, imported_at=excluded.imported_at,
+		size=excluded.size, mtime=excluded.mtime, byte_offset=excluded.byte_offset`,
+		sess.SourcePath, sess.ID, time.Now().UTC().Format(time.RFC3339), size, mtime, size); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	return s.recomputeReuse()
+	if recompute {
+		return s.recomputeAgain()
+	}
+	return nil
 }
 
-func (s *Store) recomputeReuse() error {
-	rows, err := s.db.Query(`SELECT shards.id, shards.shard, shards.joined_at FROM shards ORDER BY shards.joined_at, shards.id`)
+func (s *Store) mergeTelemetryFPS(sess *parser.Session) {
+	prev, err := s.GetSession(sess.ID)
+	if err != nil || prev == nil {
+		return
+	}
+	if prev.ServerFPS.Source == "telemetry" || prev.ServerFPS.Source == "mixed" {
+		sess.ServerFPS = prev.ServerFPS
+	}
+	for i := range sess.Shards {
+		for _, old := range prev.Shards {
+			if old.Shard == sess.Shards[i].Shard && old.JoinedAt.Equal(sess.Shards[i].JoinedAt) {
+				if old.ServerFPS.Source == "telemetry" || old.ServerFPS.Source == "mixed" {
+					sess.Shards[i].ServerFPS = old.ServerFPS
+				}
+				break
+			}
+		}
+	}
+}
+
+// RecordServerFPS folds a telemetry server-FPS sample into the latest session and its open shard.
+func (s *Store) RecordServerFPS(sessionID, shard string, fps float64) error {
+	if sessionID == "" || fps <= 0 {
+		return nil
+	}
+	sess, err := s.GetSession(sessionID)
+	if err != nil {
+		return err
+	}
+	sess.ServerFPS.AddSample(fps, "telemetry")
+	for i := range sess.Shards {
+		if shard != "" && sess.Shards[i].Shard != shard {
+			continue
+		}
+		if sess.Shards[i].LeftAt.IsZero() || i == len(sess.Shards)-1 {
+			sess.Shards[i].ServerFPS.AddSample(fps, "telemetry")
+			break
+		}
+	}
+	return s.upsertSession(sess, false)
+}
+
+func (s *Store) recomputeAgain() error {
+	rows, err := s.db.Query(`SELECT shards.id, shards.shard FROM shards ORDER BY shards.joined_at, shards.id`)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	type row struct {
-		id     int64
-		shard  string
-		joined string
+		id    int64
+		shard string
 	}
 	var all []row
 	for rows.Next() {
 		var r row
-		if err := rows.Scan(&r.id, &r.shard, &r.joined); err != nil {
+		if err := rows.Scan(&r.id, &r.shard); err != nil {
 			return err
 		}
 		all = append(all, r)
 	}
-	counts := map[string]int{}
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
+	prev := ""
 	for _, r := range all {
-		counts[r.shard]++
 		again := 0
-		if counts[r.shard] > 1 {
+		if prev != "" && r.shard == prev {
 			again = 1
 		}
-		if _, err := tx.Exec(`UPDATE shards SET reuse_count=?, again=? WHERE id=?`, counts[r.shard], again, r.id); err != nil {
+		if _, err := tx.Exec(`UPDATE shards SET again=?, reuse_count=0 WHERE id=?`, again, r.id); err != nil {
 			return err
 		}
+		prev = r.shard
 	}
 	return tx.Commit()
 }
@@ -238,13 +311,13 @@ func (s *Store) recomputeReuse() error {
 type SessionFilter struct {
 	Since   time.Time
 	Until   time.Time
-	Day     string // local YYYY-MM-DD
+	Day     string // local YYYY-MM-DD of session start
 	Channel string
 }
 
 func (s *Store) ListSessions(f SessionFilter) ([]parser.Session, error) {
 	rows, err := s.db.Query(`SELECT id, source_path, source_name, session_uuid, started_at, ended_at, duration_sec, local_offset_sec,
-		build, version, branch, channel, ended, quit_reason, player, system_json, perf_json
+		build, version, branch, channel, ended, quit_reason, player, system_json, perf_json, server_fps_json
 		FROM sessions ORDER BY started_at DESC`)
 	if err != nil {
 		return nil, err
@@ -269,7 +342,7 @@ func (s *Store) ListSessions(f SessionFilter) ([]parser.Session, error) {
 
 func (s *Store) GetSession(id string) (*parser.Session, error) {
 	row := s.db.QueryRow(`SELECT id, source_path, source_name, session_uuid, started_at, ended_at, duration_sec, local_offset_sec,
-		build, version, branch, channel, ended, quit_reason, player, system_json, perf_json
+		build, version, branch, channel, ended, quit_reason, player, system_json, perf_json, server_fps_json
 		FROM sessions WHERE id=?`, id)
 	sess, err := scanSession(row)
 	if err != nil {
@@ -282,14 +355,17 @@ func (s *Store) GetSession(id string) (*parser.Session, error) {
 }
 
 func (s *Store) LatestSession() (*parser.Session, error) {
-	list, err := s.ListSessions(SessionFilter{})
+	row := s.db.QueryRow(`SELECT id, source_path, source_name, session_uuid, started_at, ended_at, duration_sec, local_offset_sec,
+		build, version, branch, channel, ended, quit_reason, player, system_json, perf_json, server_fps_json
+		FROM sessions ORDER BY started_at DESC LIMIT 1`)
+	sess, err := scanSession(row)
 	if err != nil {
 		return nil, err
 	}
-	if len(list) == 0 {
-		return nil, sql.ErrNoRows
+	if err := s.loadChildren(&sess); err != nil {
+		return nil, err
 	}
-	return &list[0], nil
+	return &sess, nil
 }
 
 type scanner interface {
@@ -298,9 +374,9 @@ type scanner interface {
 
 func scanSession(sc scanner) (parser.Session, error) {
 	var sess parser.Session
-	var started, ended, sys, perf sql.NullString
+	var started, ended, sys, perf, sfps sql.NullString
 	err := sc.Scan(&sess.ID, &sess.SourcePath, &sess.SourceName, &sess.SessionUUID, &started, &ended, &sess.DurationSec, &sess.LocalOffset,
-		&sess.Build, &sess.Version, &sess.Branch, &sess.Channel, &sess.Ended, &sess.QuitReason, &sess.Player, &sys, &perf)
+		&sess.Build, &sess.Version, &sess.Branch, &sess.Channel, &sess.Ended, &sess.QuitReason, &sess.Player, &sys, &perf, &sfps)
 	if err != nil {
 		return sess, err
 	}
@@ -308,26 +384,37 @@ func scanSession(sc scanner) (parser.Session, error) {
 	sess.EndedAt = parseTime(ended.String)
 	_ = json.Unmarshal([]byte(sys.String), &sess.System)
 	_ = json.Unmarshal([]byte(perf.String), &sess.Perf)
+	_ = json.Unmarshal([]byte(sfps.String), &sess.ServerFPS)
+	if sess.ServerFPS.Samples == 0 && sess.Perf.FPSSamples > 0 {
+		sess.ServerFPS = parser.FPSStats{
+			Avg: sess.Perf.FPSAvg, Min: sess.Perf.FPSMin, Max: sess.Perf.FPSMax,
+			Samples: sess.Perf.FPSSamples, Source: "log",
+		}
+	}
 	return sess, nil
 }
 
 func (s *Store) loadChildren(sess *parser.Session) error {
-	rows, err := s.db.Query(`SELECT shard, region, region_name, joined_at, left_at, duration_sec, address, port, again, reuse_count
+	rows, err := s.db.Query(`SELECT shard, region, region_name, joined_at, left_at, duration_sec, address, port, again, server_fps_json
 		FROM shards WHERE session_id=? ORDER BY joined_at`, sess.ID)
 	if err != nil {
 		return err
 	}
 	for rows.Next() {
 		var sh parser.ShardJoin
-		var joined, left sql.NullString
+		var joined, left, sfps sql.NullString
 		var again int
-		if err := rows.Scan(&sh.Shard, &sh.Region, &sh.RegionName, &joined, &left, &sh.DurationSec, &sh.Address, &sh.Port, &again, &sh.ReuseCount); err != nil {
+		if err := rows.Scan(&sh.Shard, &sh.Region, &sh.RegionName, &joined, &left, &sh.DurationSec, &sh.Address, &sh.Port, &again, &sfps); err != nil {
 			rows.Close()
 			return err
 		}
 		sh.JoinedAt = parseTime(joined.String)
 		sh.LeftAt = parseTime(left.String)
 		sh.Again = again == 1
+		_ = json.Unmarshal([]byte(sfps.String), &sh.ServerFPS)
+		if sh.RegionName == "" || sh.RegionName == sh.Region {
+			_, sh.RegionName = parser.RegionFromShard(sh.Shard)
+		}
 		sess.Shards = append(sess.Shards, sh)
 	}
 	rows.Close()
@@ -362,6 +449,9 @@ func (s *Store) loadChildren(sess *parser.Session) error {
 			return err
 		}
 		t.At = parseTime(at.String)
+		if t.Location == "" || looksMangled(t.Location) {
+			t.Location = parser.PrettyShop(t.Shop, "")
+		}
 		sess.Trades = append(sess.Trades, t)
 	}
 	rows.Close()
@@ -379,6 +469,9 @@ func (s *Store) loadChildren(sess *parser.Session) error {
 		}
 		m.AcceptedAt = parseTime(acc.String)
 		m.EndedAt = parseTime(end.String)
+		if m.Status == "deactivate" {
+			m.Status = "deactivated"
+		}
 		sess.Missions = append(sess.Missions, m)
 	}
 	rows.Close()
@@ -401,6 +494,10 @@ func (s *Store) loadChildren(sess *parser.Session) error {
 	return nil
 }
 
+func looksMangled(loc string) bool {
+	return strings.Contains(loc, "ht delta") || strings.Contains(loc, "Admin lt") || strings.Contains(loc, "admin lt")
+}
+
 func sessionMatches(sess parser.Session, f SessionFilter) bool {
 	if f.Channel != "" && !strings.EqualFold(sess.Channel, f.Channel) {
 		return false
@@ -412,8 +509,7 @@ func sessionMatches(sess parser.Session, f SessionFilter) bool {
 		return false
 	}
 	if f.Day != "" {
-		local := parser.LocalTime(sess.StartedAt, sess.LocalOffset)
-		if local.Format("2006-01-02") != f.Day {
+		if parser.LocalDay(sess.StartedAt) != f.Day {
 			return false
 		}
 	}
@@ -451,7 +547,18 @@ func (s *Store) CountSessions() (int, error) {
 	return n, err
 }
 
+type ImportProgress struct {
+	Done    int    `json:"done"`
+	Total   int    `json:"total"`
+	Skipped int    `json:"skipped"`
+	Current string `json:"current,omitempty"`
+}
+
 func ImportPath(st *Store, path string) (int, error) {
+	return ImportPathProgress(st, path, nil)
+}
+
+func ImportPathProgress(st *Store, path string, progress func(ImportProgress)) (int, error) {
 	info, err := os.Stat(path)
 	if err != nil {
 		return 0, err
@@ -465,21 +572,100 @@ func ImportPath(st *Store, path string) (int, error) {
 	} else {
 		files = []string{path}
 	}
+	return importFiles(st, files, progress)
+}
+
+func importFiles(st *Store, files []string, progress func(ImportProgress)) (int, error) {
+	type job struct {
+		path string
+		sess *parser.Session
+		err  error
+		skip bool
+	}
+	nFiles := len(files)
+	jobs := make([]job, nFiles)
+	workers := runtime.NumCPU()
+	if workers > 8 {
+		workers = 8
+	}
+	if workers < 1 {
+		workers = 1
+	}
+	ch := make(chan int)
+	var wg sync.WaitGroup
+	for w := 0; w < workers; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range ch {
+				p := files[i]
+				if st.unchanged(p) {
+					jobs[i] = job{path: p, skip: true}
+					continue
+				}
+				sess, err := parser.ParseFile(p)
+				jobs[i] = job{path: p, sess: sess, err: err}
+			}
+		}()
+	}
+	for i := range files {
+		ch <- i
+	}
+	close(ch)
+	wg.Wait()
+
 	n := 0
-	for _, f := range files {
-		sess, err := parser.ParseFile(f)
-		if err != nil {
-			return n, fmt.Errorf("%s: %w", f, err)
+	skipped := 0
+	for i, j := range jobs {
+		if progress != nil {
+			progress(ImportProgress{Done: i + 1, Total: nFiles, Skipped: skipped, Current: j.path})
 		}
-		if sess.StartedAt.IsZero() {
+		if j.skip {
+			skipped++
 			continue
 		}
-		if err := st.UpsertSession(sess); err != nil {
+		if j.err != nil {
+			return n, fmt.Errorf("%s: %w", j.path, j.err)
+		}
+		if j.sess == nil || j.sess.StartedAt.IsZero() {
+			continue
+		}
+		if err := st.upsertSession(j.sess, false); err != nil {
 			return n, err
 		}
 		n++
 	}
+	if err := st.recomputeAgain(); err != nil {
+		return n, err
+	}
 	return n, nil
+}
+
+func (s *Store) unchanged(path string) bool {
+	st, err := os.Stat(path)
+	if err != nil {
+		return false
+	}
+	var size, mtime sql.NullInt64
+	err = s.db.QueryRow(`SELECT size, mtime FROM imports WHERE path=?`, path).Scan(&size, &mtime)
+	if err != nil {
+		return false
+	}
+	if !size.Valid || !mtime.Valid {
+		return false
+	}
+	if size.Int64 != st.Size() || mtime.Int64 != st.ModTime().UnixNano() {
+		return false
+	}
+	return true
+}
+
+func fileFingerprint(path string) (int64, int64) {
+	st, err := os.Stat(path)
+	if err != nil {
+		return 0, 0
+	}
+	return st.Size(), st.ModTime().UnixNano()
 }
 
 func FindLogFiles(root string) ([]string, error) {
@@ -492,30 +678,36 @@ func FindLogFiles(root string) ([]string, error) {
 		seen[p] = true
 		out = append(out, p)
 	}
-	// Direct Game.log
 	gameLog := filepath.Join(root, "Game.log")
 	if st, err := os.Stat(gameLog); err == nil && !st.IsDir() {
 		add(gameLog)
 	}
 	backups := filepath.Join(root, "logbackups")
-	_ = filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
-		if err != nil || info == nil {
-			return nil
-		}
-		if info.IsDir() {
-			base := info.Name()
-			if base == "Data" || base == "Bin64" || base == "USER" {
-				return filepath.SkipDir
+	if st, err := os.Stat(backups); err == nil && st.IsDir() {
+		entries, err := os.ReadDir(backups)
+		if err == nil {
+			for _, e := range entries {
+				if e.IsDir() {
+					continue
+				}
+				if strings.HasSuffix(strings.ToLower(e.Name()), ".log") {
+					add(filepath.Join(backups, e.Name()))
+				}
 			}
-			return nil
 		}
-		name := info.Name()
-		lower := strings.ToLower(name)
-		if strings.HasSuffix(lower, ".log") {
-			add(path)
+	}
+	// A dump of logs (testdata) — only the directory itself, never the 160 GB channel tree.
+	entries, err := os.ReadDir(root)
+	if err == nil {
+		for _, e := range entries {
+			if e.IsDir() {
+				continue
+			}
+			name := e.Name()
+			if strings.HasSuffix(strings.ToLower(name), ".log") {
+				add(filepath.Join(root, name))
+			}
 		}
-		return nil
-	})
-	_ = backups
+	}
 	return out, nil
 }

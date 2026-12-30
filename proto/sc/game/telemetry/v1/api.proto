@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package sc.game.telemetry.v1;
 
-option go_package = "sclog/internal/telemetry/pb";
+option go_package = "github.com/mkronvold/clog/internal/telemetry/pb";
 
 import "sc/game/telemetry/v1/types.proto";
 

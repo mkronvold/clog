@@ -2,7 +2,7 @@
 
 package main
 
-import "sclog/internal/gui"
+import "github.com/mkronvold/clog/internal/gui"
 
 func runGUI() error {
 	return gui.Run()

@@ -7,14 +7,15 @@ import (
 	"sync"
 	"time"
 
-	"sclog/internal/config"
-	"sclog/internal/find"
-	"sclog/internal/live"
-	"sclog/internal/metrics"
-	"sclog/internal/parser"
-	"sclog/internal/query"
-	"sclog/internal/store"
-	"sclog/internal/telemetry"
+	"github.com/mkronvold/clog/internal/config"
+	"github.com/mkronvold/clog/internal/find"
+	"github.com/mkronvold/clog/internal/live"
+	"github.com/mkronvold/clog/internal/metrics"
+	"github.com/mkronvold/clog/internal/parser"
+	"github.com/mkronvold/clog/internal/query"
+	"github.com/mkronvold/clog/internal/store"
+	"github.com/mkronvold/clog/internal/telemetry"
+	"github.com/mkronvold/clog/internal/update"
 )
 
 type App struct {
@@ -24,6 +25,12 @@ type App struct {
 	Watch  *live.Watcher
 	Tele   *telemetry.Client
 	Events chan parser.Event
+
+	importMu   sync.Mutex
+	importing  bool
+	importProg store.ImportProgress
+
+	fpsStop chan struct{}
 }
 
 type Status struct {
@@ -35,8 +42,10 @@ type Status struct {
 	Channel         string             `json:"channel,omitempty"`
 	LastPlayed      string             `json:"last_played,omitempty"`
 	LastPlayedLocal string             `json:"last_played_local,omitempty"`
+	Day             string             `json:"day,omitempty"`
 	Metrics         metrics.Snapshot   `json:"metrics"`
 	Telemetry       telemetry.Snapshot `json:"telemetry"`
+	ServerFPS       parser.FPSStats    `json:"server_fps,omitempty"`
 }
 
 type Overview struct {
@@ -67,6 +76,9 @@ func Open() (*App, error) {
 	if err != nil {
 		return nil, err
 	}
+	if dir, err := config.Dir(); err == nil {
+		metrics.SetCacheFile(filepath.Join(dir, "size-cache.json"))
+	}
 	a := &App{
 		Cfg:    cfg,
 		Store:  st,
@@ -81,9 +93,25 @@ func Open() (*App, error) {
 		}
 		a.Cfg = cfg
 	}
-	a.Tele = telemetry.New(cfg.TelemetryAddr, cfg.TelemetryPassphrase)
+	a.autoPassphrase()
+	a.Tele = telemetry.New(cfg.TelemetryAddr, a.Cfg.TelemetryPassphrase)
 	a.Watch = &live.Watcher{GameDir: cfg.GameDir, Store: st, OnEvent: a.emit}
+	metrics.RefreshSizes(a.Cfg.GameDir, a.Cfg.ShaderCacheDir)
 	return a, nil
+}
+
+func (a *App) autoPassphrase() {
+	if a.Cfg.GameDir == "" {
+		return
+	}
+	found := telemetry.FindPassphrase(a.Cfg.GameDir)
+	if found.Found && a.Cfg.TelemetryPassphrase == "" {
+		a.Cfg.TelemetryPassphrase = found.Value
+	}
+}
+
+func (a *App) PassphraseStatus() telemetry.FoundPassphrase {
+	return telemetry.FindPassphrase(a.Cfg.GameDir)
 }
 
 func (a *App) Close() {
@@ -93,6 +121,7 @@ func (a *App) Close() {
 	if a.Tele != nil {
 		a.Tele.Stop()
 	}
+	a.stopFPS()
 	if a.Store != nil {
 		a.Store.Close()
 	}
@@ -109,13 +138,73 @@ func (a *App) StartLive() {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.Cfg.GameDir != "" {
-		_, _ = live.ImportGameDir(a.Store, a.Cfg.GameDir)
+		go func() { _, _ = live.ImportGameDir(a.Store, a.Cfg.GameDir) }()
 		a.Watch.GameDir = a.Cfg.GameDir
 		a.Watch.Start()
 	}
 	if a.Cfg.TelemetryPassphrase != "" {
 		a.Tele.Start()
 	}
+	a.startFPS()
+	if a.Cfg.AutoUpdate {
+		go a.maybeAutoUpdate()
+	}
+}
+
+func (a *App) startFPS() {
+	if a.fpsStop != nil {
+		return
+	}
+	a.fpsStop = make(chan struct{})
+	stop := a.fpsStop
+	go func() {
+		t := time.NewTicker(8 * time.Second)
+		defer t.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-t.C:
+				snap := a.Tele.Snapshot()
+				if snap.ServerFPS <= 0 {
+					continue
+				}
+				sess, err := a.Store.LatestSession()
+				if err != nil || sess == nil {
+					continue
+				}
+				shard := snap.Shard
+				if shard == "" && len(sess.Shards) > 0 {
+					shard = sess.Shards[len(sess.Shards)-1].Shard
+				}
+				_ = a.Store.RecordServerFPS(sess.ID, shard, snap.ServerFPS)
+			}
+		}
+	}()
+}
+
+func (a *App) stopFPS() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.fpsStop != nil {
+		close(a.fpsStop)
+		a.fpsStop = nil
+	}
+}
+
+func (a *App) maybeAutoUpdate() {
+	if a.Cfg.LastUpdateCheck != "" {
+		if t, err := time.Parse(time.RFC3339, a.Cfg.LastUpdateCheck); err == nil && time.Since(t) < 24*time.Hour {
+			return
+		}
+	}
+	res, err := update.Check()
+	a.Cfg.LastUpdateCheck = time.Now().UTC().Format(time.RFC3339)
+	_ = config.Save(a.Cfg)
+	if err != nil || !res.Available {
+		return
+	}
+	_ = update.Apply()
 }
 
 func (a *App) ReloadConfig() error {
@@ -126,9 +215,11 @@ func (a *App) ReloadConfig() error {
 	a.mu.Lock()
 	a.Cfg = cfg
 	a.mu.Unlock()
+	a.autoPassphrase()
 	a.Watch.Stop()
 	a.Tele.Stop()
-	a.Tele = telemetry.New(cfg.TelemetryAddr, cfg.TelemetryPassphrase)
+	a.stopFPS()
+	a.Tele = telemetry.New(cfg.TelemetryAddr, a.Cfg.TelemetryPassphrase)
 	a.StartLive()
 	return nil
 }
@@ -165,7 +256,6 @@ func (a *App) Import(path string) (int, error) {
 		return 0, err
 	}
 	if info.IsDir() {
-		// Channel folder or a dump of logs.
 		if _, err := find.Validate(path); err == nil {
 			return live.ImportGameDir(a.Store, path)
 		}
@@ -173,7 +263,6 @@ func (a *App) Import(path string) (int, error) {
 		if err != nil {
 			return n, err
 		}
-		// Also pick up nested logbackups.
 		_ = filepath.Walk(path, func(p string, info os.FileInfo, err error) error {
 			if err != nil || info == nil || !info.IsDir() {
 				return nil
@@ -190,6 +279,35 @@ func (a *App) Import(path string) (int, error) {
 	return store.ImportPath(a.Store, path)
 }
 
+func (a *App) ImportBackground(path string) {
+	a.importMu.Lock()
+	if a.importing {
+		a.importMu.Unlock()
+		return
+	}
+	a.importing = true
+	a.importProg = store.ImportProgress{}
+	a.importMu.Unlock()
+	go func() {
+		n, err := a.Import(path)
+		a.importMu.Lock()
+		a.importing = false
+		if err != nil {
+			a.importProg.Current = err.Error()
+		} else {
+			a.importProg.Done = n
+			a.importProg.Current = "done"
+		}
+		a.importMu.Unlock()
+	}()
+}
+
+func (a *App) ImportStatus() (bool, store.ImportProgress) {
+	a.importMu.Lock()
+	defer a.importMu.Unlock()
+	return a.importing, a.importProg
+}
+
 func (a *App) Sessions(since, day, channel string) ([]parser.Session, error) {
 	f := store.SessionFilter{Day: day, Channel: channel}
 	if since != "" {
@@ -199,7 +317,33 @@ func (a *App) Sessions(since, day, channel string) ([]parser.Session, error) {
 		}
 		f.Since = t
 	}
-	return a.Store.ListSessions(f)
+	list, err := a.Store.ListSessions(f)
+	if err != nil {
+		return nil, err
+	}
+	for i := range list {
+		localizeSession(&list[i])
+	}
+	return list, nil
+}
+
+func localizeSession(s *parser.Session) {
+	s.StartedAt = parser.InLocal(s.StartedAt)
+	s.EndedAt = parser.InLocal(s.EndedAt)
+	for i := range s.Shards {
+		s.Shards[i].JoinedAt = parser.InLocal(s.Shards[i].JoinedAt)
+		s.Shards[i].LeftAt = parser.InLocal(s.Shards[i].LeftAt)
+	}
+	for i := range s.Disconnects {
+		s.Disconnects[i].At = parser.InLocal(s.Disconnects[i].At)
+	}
+	for i := range s.Trades {
+		s.Trades[i].At = parser.InLocal(s.Trades[i].At)
+	}
+	for i := range s.Missions {
+		s.Missions[i].AcceptedAt = parser.InLocal(s.Missions[i].AcceptedAt)
+		s.Missions[i].EndedAt = parser.InLocal(s.Missions[i].EndedAt)
+	}
 }
 
 func (a *App) Status() Status {
@@ -212,14 +356,25 @@ func (a *App) Status() Status {
 	}
 	if sess, err := a.Store.LatestSession(); err == nil && sess != nil {
 		st.SessionID = sess.ID
-		st.LastPlayed = sess.StartedAt.UTC().Format(time.RFC3339)
-		st.LastPlayedLocal = parser.LocalTime(sess.StartedAt, sess.LocalOffset).Format("2006-01-02 15:04")
+		st.LastPlayed = parser.JSONTime(sess.StartedAt)
+		st.LastPlayedLocal = parser.FormatLocalShort(sess.StartedAt)
+		st.Day = parser.LocalDay(sess.StartedAt)
 		st.SessionPnL = query.SessionPnL(*sess)
+		st.ServerFPS = sess.ServerFPS
 		if n := len(sess.Shards); n > 0 {
 			st.CurrentShard = sess.Shards[n-1].Shard
+			if sess.Shards[n-1].ServerFPS.Samples > 0 {
+				st.ServerFPS = sess.Shards[n-1].ServerFPS
+			}
 		}
 		if sess.Channel != "" {
 			st.Channel = sess.Channel
+		}
+	}
+	if st.Telemetry.ServerFPS > 0 {
+		st.ServerFPS.Avg = st.Telemetry.ServerFPS
+		if st.ServerFPS.Source == "" {
+			st.ServerFPS.Source = "telemetry"
 		}
 	}
 	return st
@@ -242,6 +397,12 @@ func (a *App) Overview() Overview {
 		ov.Build = sess.Build
 		ov.Version = parser.DisplayVersion(sess)
 		ov.Branch = sess.Branch
+		if sess.ServerFPS.Samples > 0 {
+			ov.Perf.FPSAvg = sess.ServerFPS.Avg
+			ov.Perf.FPSMin = sess.ServerFPS.Min
+			ov.Perf.FPSMax = sess.ServerFPS.Max
+			ov.Perf.FPSSamples = sess.ServerFPS.Samples
+		}
 	}
 	return ov
 }
@@ -256,7 +417,7 @@ func parseSince(s string) (time.Time, error) {
 		var n int
 		_, err := fmt.Sscanf(num, "%d", &n)
 		if err == nil {
-			now := time.Now().UTC()
+			now := time.Now()
 			switch unit {
 			case 'd':
 				return now.Add(-time.Duration(n) * 24 * time.Hour), nil
@@ -267,7 +428,7 @@ func parseSince(s string) (time.Time, error) {
 			}
 		}
 	}
-	if t, err := time.Parse("2006-01-02", s); err == nil {
+	if t, err := time.ParseInLocation("2006-01-02", s, time.Local); err == nil {
 		return t, nil
 	}
 	return time.Time{}, fmt.Errorf("invalid --since %q (use 7d, 24h, or YYYY-MM-DD)", s)

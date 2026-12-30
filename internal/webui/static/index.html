@@ -3,14 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>sclog</title>
+  <title>Citizen Log</title>
+  <link rel="icon" href="favicon.png" type="image/png" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <div id="titlebar" class="titlebar" style="--wails-draggable: drag">
     <div class="brand">
-      <span class="logo">SC</span>
-      <span>sclog</span>
+      <img class="logo" src="favicon.png" alt="" width="20" height="20" />
+      <span>Citizen Log</span>
       <span class="muted unofficial">unofficial</span>
     </div>
     <div class="title-spacer"></div>
@@ -74,11 +75,20 @@
       </label>
       <label>Telemetry passphrase
         <input id="cfg-pass" type="password" autocomplete="off" placeholder="from Options → Comms → Game Telemetry Passphrase" />
+        <span id="cfg-pass-src" class="hint"></span>
       </label>
+      <label class="row">
+        <input id="cfg-autoupdate" type="checkbox" />
+        Auto-update (off by default; checks GitHub Releases at most once a day)
+      </label>
+      <div class="row">
+        <button id="cfg-check-update">Check for updates</button>
+        <span id="cfg-update-msg" class="hint"></span>
+      </div>
       <label>Telemetry address
         <input id="cfg-tele" type="text" value="127.0.0.1:2942" />
       </label>
-      <p class="hint">sclog never writes to the game folder. Logs are opened read-only. Telemetry uses TelemetryStream only.</p>
+      <p class="hint">clog never writes to the game folder. Logs are opened read-only. Telemetry uses TelemetryStream only.</p>
       <div class="row end">
         <button id="cfg-import">Import logs</button>
         <button id="cfg-save" class="primary">Save</button>

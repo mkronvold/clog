@@ -18,8 +18,11 @@ const api = {
   async browseShader() { return native ? Desktop().BrowseShaderDir() : null; },
   async importLogs() {
     if (native) return Desktop().Import("");
-    return send("/api/import", {});
+    return send("/api/import?background=1", {});
   },
+  async checkUpdate() { return native ? Desktop().CheckUpdate() : get("/api/update/check"); },
+  async passphrase() { return native ? Desktop().PassphraseStatus() : get("/api/passphrase"); },
+  async refreshSizes() { if (native) return Desktop().RefreshSizes(); },
 };
 
 function Desktop() { return window.go.gui.Desktop; }
@@ -37,6 +40,7 @@ async function send(url, body) {
 
 const $ = (id) => document.getElementById(id);
 let view = "overview";
+let profitView = localStorage.getItem("clog.profitView") || "session";
 
 document.querySelectorAll(".nav").forEach((btn) => {
   btn.addEventListener("click", () => {
@@ -55,6 +59,7 @@ $("cfg-find").onclick = findInstalls;
 $("cfg-import").onclick = importLogs;
 $("cfg-browse").onclick = browseGame;
 $("cfg-browse-shader").onclick = browseShader;
+$("cfg-check-update").onclick = checkUpdate;
 
 if (native) {
   $("btn-pin").onclick = async () => {
@@ -82,20 +87,33 @@ function fmtDur(sec) {
   const m = Math.floor((sec % 3600) / 60);
   return h > 0 ? `${h} h ${String(m).padStart(2, "0")} min` : `${m} min`;
 }
-function fmtTime(iso, offset) {
+function localDate(iso) {
   if (!iso) return "";
   const d = new Date(iso);
-  const local = new Date(d.getTime() + (offset || 0) * 1000);
-  return local.toISOString().slice(11, 16);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
-function fmtDay(iso, offset) {
+function localTime(iso) {
   if (!iso) return "";
   const d = new Date(iso);
-  const local = new Date(d.getTime() + (offset || 0) * 1000);
-  return local.toISOString().slice(0, 10);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+function localStamp(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return String(iso).replace("T", " ").slice(0, 19);
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 }
 function auec(n) { return (n || 0).toLocaleString() + " aUEC"; }
 function gb(n) { return (n || 0).toFixed(2) + " GB"; }
+function fpsLabel(s) {
+  if (!s || !s.samples) return "—";
+  return `${Number(s.avg || 0).toFixed(1)} avg · min ${Number(s.min || 0).toFixed(1)} · ${s.samples} samples · ${s.source || "?"}`;
+}
 
 async function refresh() {
   try {
@@ -118,10 +136,12 @@ async function renderOverview() {
   const perf = o.perf || {};
   const m = o.metrics || {};
   const t = o.telemetry || {};
+  const sf = o.server_fps || {};
   $("view-overview").innerHTML = `
+    <div class="toolbar"><button id="btn-refresh">Refresh</button></div>
     <div class="grid">
       <div class="card"><h3>Build</h3><div class="big">${o.version || "—"}</div><div class="muted">${o.branch || ""} · ${o.build || ""} · ${o.channel || ""}</div></div>
-      <div class="card"><h3>Last played</h3><div class="big">${o.last_played_local || (o.last_played || "—").replace("T", " ").slice(0, 16)}</div><div class="muted">${o.current_shard || "no shard"}</div></div>
+      <div class="card"><h3>Last played</h3><div class="big">${o.last_played_local || localStamp(o.last_played) || "—"}</div><div class="muted">${o.current_shard || "no shard"}</div></div>
       <div class="card"><h3>Session P&amp;L</h3><div class="big ${((o.session_pnl||{}).profit||0) >= 0 ? "profit" : "loss"}">${auec((o.session_pnl||{}).profit)}</div></div>
       <div class="card"><h3>Channel size</h3><div class="big">${gb(o.channel_size_gb)}</div><div class="muted">${o.game_dir || "no game folder"}</div></div>
       <div class="card"><h3>Shader cache</h3><div class="big">${gb(o.shader_cache_gb)}</div><div class="muted">${o.shader_cache_dir || ""}</div></div>
@@ -129,14 +149,19 @@ async function renderOverview() {
       <div class="card"><h3>Screenshots</h3><div class="big">${o.screenshots || 0}</div></div>
       <div class="card"><h3>Live process</h3><div class="big">${m.game_running ? (m.process_cpu_percent||0).toFixed(0) + "% CPU" : "—"}</div><div class="muted">${m.game_running ? (m.process_ram_mb||0).toFixed(0) + " MB RAM" : "not running"}</div></div>
       <div class="card"><h3>GPU</h3><div class="big">${m.gpu_percent ? m.gpu_percent.toFixed(0) + "%" : (sys.gpu || "—")}</div><div class="muted">${sys.vram_mb ? sys.vram_mb + " MB VRAM" : ""}</div></div>
-      <div class="card"><h3>Telemetry</h3><div class="big">${t.status || "idle"}</div><div class="muted">${t.fps ? t.fps.toFixed(0) + " FPS · " : ""}${t.location || t.shard || ""}</div></div>
+      <div class="card"><h3>Server FPS</h3><div class="big">${sf.samples ? Number(sf.avg).toFixed(1) : (t.server_fps ? Number(t.server_fps).toFixed(1) : "—")}</div><div class="muted">${fpsLabel(sf)}${t.fps ? " · client " + t.fps.toFixed(0) : ""}</div></div>
+      <div class="card"><h3>Telemetry</h3><div class="big">${t.status || "idle"}</div><div class="muted">${t.location || t.shard || ""}</div></div>
     </div>
     <div class="card" style="margin-top:12px">
       <h3>System</h3>
       <div>${sys.cpu || "—"} · ${sys.cpu_logical || "?"} threads · ${sys.ram_mb || "?"} MB RAM</div>
       <div class="muted">${sys.os || ""} · ${sys.resolution || ""} · GPU ${sys.gpu || "—"}</div>
-      <div class="muted">FPS ${fmtNum(perf.fps_min)}–${fmtNum(perf.fps_max)} avg ${fmtNum(perf.fps_avg)} · level load ${fmtNum(perf.level_load_sec)}s · PSO ${fmtNum(perf.pso_cache_sec)}s</div>
+      <div class="muted">Log server FPS ${fmtNum(perf.fps_min)}–${fmtNum(perf.fps_max)} avg ${fmtNum(perf.fps_avg)} · level load ${fmtNum(perf.level_load_sec)}s · PSO ${fmtNum(perf.pso_cache_sec)}s</div>
     </div>`;
+  $("btn-refresh").onclick = async () => {
+    await api.refreshSizes();
+    await renderOverview();
+  };
 }
 
 function fmtNum(n) { return n ? Number(n).toFixed(1) : "—"; }
@@ -145,7 +170,7 @@ async function renderHistory() {
   const sessions = await api.sessions() || [];
   const days = {};
   for (const s of sessions) {
-    const day = fmtDay(s.started_at, s.local_offset_sec);
+    const day = localDate(s.started_at);
     (days[day] ||= []).push(s);
   }
   const keys = Object.keys(days).sort().reverse();
@@ -155,21 +180,22 @@ async function renderHistory() {
       <div class="day-head" onclick="this.parentNode.classList.toggle('collapsed')"><strong>${day}</strong><span class="muted">${list.length} session(s)</span></div>
       ${list.map(sessionHTML).join("")}
     </div>`;
-  }).join("") || `<p class="hint">No sessions yet. Open Settings and set the game folder, or run sclog import.</p>`;
+  }).join("") || `<p class="hint">No sessions yet. Open Settings and set the game folder, or run clog import.</p>`;
 }
 
 function sessionHTML(s) {
   const ended = s.ended === "crash" ? `<span class="tag crash">crash</span>` : `<span class="tag ok">${s.ended || ""}</span>`;
   const shards = (s.shards || []).map((sh) => {
-    const again = sh.again ? `<span class="tag">again ×${sh.reuse_count}</span>` : "";
-    return `<div class="nested">${fmtTime(sh.joined_at, s.local_offset_sec)} · ${sh.shard} · ${sh.region_name || sh.region} · ${fmtDur(sh.duration_sec)} ${again}</div>`;
+    const again = sh.again ? `<span class="tag">again</span>` : "";
+    const fps = sh.server_fps && sh.server_fps.samples ? ` · server FPS ${Number(sh.server_fps.avg).toFixed(1)} (${sh.server_fps.source})` : "";
+    return `<div class="nested">${localTime(sh.joined_at)} · ${sh.shard} · ${sh.region_name || sh.region} · ${fmtDur(sh.duration_sec)} ${again}${fps}</div>`;
   }).join("");
-  const discs = (s.disconnects || []).map((d) => `<div class="nested">${fmtTime(d.at, s.local_offset_sec)} · ${d.message}</div>`).join("");
+  const discs = (s.disconnects || []).map((d) => `<div class="nested">${localTime(d.at)} · ${d.message}</div>`).join("");
   const missions = (s.missions || []).map((m) => `<div class="nested">${m.status} · ${escapeHTML(m.title)} ${m.reward_auec ? "· " + auec(m.reward_auec) : ""}</div>`).join("");
-  const trades = (s.trades || []).map((t) => `<div class="nested">${t.side} ${t.scu} SCU ${escapeHTML(t.commodity)} · ${auec(t.auec)}</div>`).join("");
+  const trades = (s.trades || []).map((t) => `<div class="nested">${t.side} ${t.scu} SCU ${escapeHTML(t.commodity)} · ${auec(t.auec)} · ${escapeHTML(t.location || "")}</div>`).join("");
   return `<div class="session">
     <div class="session-head" onclick="this.nextElementSibling.classList.toggle('hidden')">
-      <strong>${fmtTime(s.started_at, s.local_offset_sec)}–${fmtTime(s.ended_at, s.local_offset_sec)}</strong>
+      <strong>${localTime(s.started_at)}–${localTime(s.ended_at)}</strong>
       <span>${fmtDur(s.duration_sec)}</span>
       <span class="muted">${s.version || ""} ${s.build || ""}</span>
       ${ended}
@@ -183,31 +209,65 @@ function sessionHTML(s) {
   </div>`;
 }
 
+function profitToggle() {
+  const opts = [
+    ["session", "By session"],
+    ["session-hour", "By session / hour"],
+    ["trade", "By trade"],
+    ["trade-hour", "By trade / hour"],
+  ];
+  return `<div class="seg">${opts.map(([id, label]) => `<button data-by="${id}" class="${profitView === id ? "active" : ""}">${label}</button>`).join("")}</div>`;
+}
+
 async function renderTrades() {
   const data = await api.trades();
-  const days = data.pnl_by_day || [];
   const rows = data.trades || [];
+  const sessions = data.pnl_by_session || [];
+  const runs = data.pnl_runs || [];
+  let body = "";
+  if (profitView === "session" || profitView === "session-hour") {
+    body = sessions.map((g) => `<div class="card" style="margin-bottom:12px">
+      <h3>${g.day} · ${escapeHTML(g.session_id || "")} · profit <span class="${g.profit>=0?"profit":"loss"}">${auec(g.profit)}</span> · ${fmtDur(g.duration_sec)}${profitView === "session-hour" ? " · " + Math.round(g.auec_per_hour||0) + " aUEC/h" : ""}</h3>
+      <div class="muted">cost ${g.cost} · sale ${g.sale} · margin ${((g.margin||0)*100).toFixed(1)}%</div>
+      ${commodityTable(g.commodities)}
+    </div>`).join("");
+  } else {
+    body = runs.map((g) => `<div class="card" style="margin-bottom:12px">
+      <h3>${localStamp(g.started_at)} → ${localStamp(g.ended_at)} · profit <span class="${g.profit>=0?"profit":"loss"}">${auec(g.profit)}</span> · ${fmtDur(g.duration_sec)}${profitView === "trade-hour" ? " · " + Math.round(g.auec_per_hour||0) + " aUEC/h" : ""}</h3>
+      <div class="muted">cost ${g.cost} · sale ${g.sale} · margin ${((g.margin||0)*100).toFixed(1)}%</div>
+      ${commodityTable(g.commodities)}
+    </div>`).join("");
+  }
   $("view-trades").innerHTML = `
-    ${days.map((g) => `<div class="card" style="margin-bottom:12px">
-      <h3>${g.day} · profit <span class="${g.profit>=0?"profit":"loss"}">${auec(g.profit)}</span> · ${fmtDur(g.duration_sec)} · ${Math.round(g.auec_per_hour||0)} aUEC/h</h3>
-      <table><thead><tr><th>Commodity</th><th class="num">Buy SCU</th><th class="num">Cost</th><th class="num">Sell SCU</th><th class="num">Sale</th><th class="num">Profit</th><th class="num">Margin</th><th class="num">/SCU</th></tr></thead>
-      <tbody>${(g.commodities||[]).map((c) => `<tr>
+    ${profitToggle()}
+    ${body || `<p class="hint">No trades yet.</p>`}
+    <div class="card"><h3>All trades</h3>
+      <table><thead><tr><th>Time</th><th>Side</th><th>Commodity</th><th class="num">SCU</th><th class="num">aUEC</th><th>Location</th></tr></thead>
+      <tbody>${rows.map((t) => `<tr><td>${t.local_at || localStamp(t.at)}</td><td>${t.side}</td><td>${escapeHTML(t.commodity)}</td><td class="num">${t.scu}</td><td class="num">${t.auec}</td><td>${escapeHTML(t.location||"")}</td></tr>`).join("")}</tbody></table>
+    </div>`;
+  $("view-trades").querySelectorAll(".seg button").forEach((b) => {
+    b.onclick = () => {
+      profitView = b.dataset.by;
+      localStorage.setItem("clog.profitView", profitView);
+      renderTrades();
+    };
+  });
+}
+
+function commodityTable(list) {
+  return `<table><thead><tr><th>Commodity</th><th class="num">Buy SCU</th><th class="num">Cost</th><th class="num">Sell SCU</th><th class="num">Sale</th><th class="num">Profit</th><th class="num">Margin</th><th class="num">/SCU</th></tr></thead>
+      <tbody>${(list||[]).map((c) => `<tr>
         <td>${escapeHTML(c.commodity)}</td><td class="num">${c.buy_scu}</td><td class="num">${c.cost}</td>
         <td class="num">${c.sell_scu}</td><td class="num">${c.sale}</td><td class="num">${c.profit}</td>
         <td class="num">${((c.margin||0)*100).toFixed(1)}%</td><td class="num">${Math.round(c.profit_per_scu||0)}</td>
-      </tr>`).join("")}</tbody></table>
-    </div>`).join("")}
-    <div class="card"><h3>All trades</h3>
-      <table><thead><tr><th>Time</th><th>Side</th><th>Commodity</th><th class="num">SCU</th><th class="num">aUEC</th><th>Location</th></tr></thead>
-      <tbody>${rows.map((t) => `<tr><td>${t.local_at || (t.at||"").replace("T"," ").slice(0,19)}</td><td>${t.side}</td><td>${escapeHTML(t.commodity)}</td><td class="num">${t.scu}</td><td class="num">${t.auec}</td><td>${escapeHTML(t.location||"")}</td></tr>`).join("")}</tbody></table>
-    </div>`;
+      </tr>`).join("")}</tbody></table>`;
 }
 
 async function renderMissions() {
   const rows = await api.missions() || [];
   $("view-missions").innerHTML = `<div class="card"><table>
     <thead><tr><th>Accepted</th><th>Status</th><th>Reward</th><th>Title</th></tr></thead>
-    <tbody>${rows.map((m) => `<tr><td>${(m.accepted_at||"").replace("T"," ").slice(0,19)}</td><td>${m.status}</td><td>${m.reward_auec||""}</td><td>${escapeHTML(m.title)}</td></tr>`).join("")}</tbody>
+    <tbody>${rows.map((m) => `<tr><td>${m.local_at || localStamp(m.accepted_at)}</td><td>${m.status}</td><td>${m.reward_auec||""}</td><td>${escapeHTML(m.title)}</td></tr>`).join("")}</tbody>
   </table></div>`;
 }
 
@@ -217,12 +277,12 @@ async function renderServers() {
   const regions = data.regions || [];
   $("view-servers").innerHTML = `
     <div class="card" style="margin-bottom:12px"><h3>Regions</h3>
-      <table><thead><tr><th>Region</th><th class="num">Joins</th><th class="num">Reuse</th><th>Time</th></tr></thead>
-      <tbody>${regions.map((r) => `<tr><td>${r.region_name || r.region}</td><td class="num">${r.joins}</td><td class="num">${r.reuse_count}</td><td>${fmtDur(r.total_sec)}</td></tr>`).join("")}</tbody></table>
+      <table><thead><tr><th>Region</th><th class="num">Joins</th><th>Time</th><th>Avg server FPS</th><th>Source</th></tr></thead>
+      <tbody>${regions.map((r) => `<tr><td>${r.region_name || r.region}</td><td class="num">${r.joins}</td><td>${fmtDur(r.total_sec)}</td><td>${fpsLabel(r.server_fps)}</td><td>${(r.server_fps||{}).source || ""}</td></tr>`).join("")}</tbody></table>
     </div>
     <div class="card"><h3>Shards</h3>
-      <table><thead><tr><th>Shard</th><th>Region</th><th class="num">Joins</th><th class="num">Reuse</th><th>Time</th><th>Last joined</th></tr></thead>
-      <tbody>${servers.map((s) => `<tr><td>${s.shard}${s.joins>1?' <span class="tag">again</span>':''}</td><td>${s.region_name}</td><td class="num">${s.joins}</td><td class="num">${s.reuse_count}</td><td>${fmtDur(s.total_sec)}</td><td>${(s.last_joined||"").replace("T"," ").slice(0,19)}</td></tr>`).join("")}</tbody></table>
+      <table><thead><tr><th>Shard</th><th>Region</th><th class="num">Joins</th><th>Time</th><th>Last joined</th><th>Avg server FPS</th><th>Source</th></tr></thead>
+      <tbody>${servers.map((s) => `<tr><td>${s.shard}</td><td>${s.region_name}</td><td class="num">${s.joins}</td><td>${fmtDur(s.total_sec)}</td><td>${localStamp(s.last_joined)}</td><td>${fpsLabel(s.server_fps)}</td><td>${(s.server_fps||{}).source || ""}</td></tr>`).join("")}</tbody></table>
     </div>`;
 }
 
@@ -238,6 +298,13 @@ async function openSettings() {
   $("cfg-pass").value = "";
   $("cfg-pass").placeholder = cfg.telemetry_passphrase ? "saved (leave blank to keep)" : "from Options → Comms → Game Telemetry Passphrase";
   $("cfg-tele").value = cfg.telemetry_addr || "127.0.0.1:2942";
+  $("cfg-autoupdate").checked = !!cfg.auto_update;
+  try {
+    const p = await api.passphrase();
+    $("cfg-pass-src").textContent = p && p.found ? ("found in " + p.source) : "manual entry is only needed to pull from another system";
+  } catch (_) {
+    $("cfg-pass-src").textContent = "";
+  }
 }
 
 async function saveSettings() {
@@ -246,25 +313,42 @@ async function saveSettings() {
   cfg.shader_cache_dir = $("cfg-shader").value.trim();
   cfg.channel = $("cfg-channel").value;
   cfg.telemetry_addr = $("cfg-tele").value.trim();
+  cfg.auto_update = $("cfg-autoupdate").checked;
   const pass = $("cfg-pass").value;
   if (pass) cfg.telemetry_passphrase = pass;
   try {
     await api.saveConfig(cfg);
-    $("cfg-msg").textContent = "Saved.";
+    $("settings").classList.add("hidden");
     refresh();
   } catch (err) {
     $("cfg-msg").textContent = err.message || String(err);
   }
 }
 
+async function checkUpdate() {
+  $("cfg-update-msg").textContent = "Checking…";
+  try {
+    const r = await api.checkUpdate();
+    $("cfg-update-msg").textContent = r.available ? (`Update available: ${r.current} → ${r.latest}`) : (`Up to date (${r.current})`);
+  } catch (err) {
+    $("cfg-update-msg").textContent = err.message || String(err);
+  }
+}
+
 async function findInstalls() {
   $("cfg-msg").textContent = "Searching…";
-  const list = await api.find() || [];
-  $("find-results").innerHTML = list.map((i) => `<button data-path="${escapeAttr(i.real_path)}">${i.channel} · ${escapeHTML(i.real_path)}</button>`).join("") || `<p class="hint">No installs found.</p>`;
-  $("find-results").querySelectorAll("button").forEach((b) => {
-    b.onclick = () => { $("cfg-game").value = b.dataset.path; $("cfg-channel").value = b.textContent.split("·")[0].trim(); };
-  });
-  $("cfg-msg").textContent = list.length ? `${list.length} install(s)` : "";
+  $("cfg-find").disabled = true;
+  try {
+    const list = await api.find() || [];
+    $("find-results").innerHTML = list.map((i) => `<button data-path="${escapeAttr(i.real_path)}">${i.channel} · ${escapeHTML(i.real_path)}</button>`).join("") || `<p class="hint">No installs found.</p>`;
+    $("find-results").querySelectorAll("button").forEach((b) => {
+      b.onclick = () => { $("cfg-game").value = b.dataset.path; $("cfg-channel").value = b.textContent.split("·")[0].trim(); };
+    });
+    $("cfg-msg").textContent = list.length ? `${list.length} install(s)` : "";
+  } catch (err) {
+    $("cfg-msg").textContent = err.message || String(err);
+  }
+  $("cfg-find").disabled = false;
 }
 
 async function browseGame() {
@@ -300,7 +384,7 @@ async function importLogs() {
   $("cfg-msg").textContent = "Importing…";
   try {
     const n = await api.importLogs();
-    $("cfg-msg").textContent = "Imported " + n + " file(s).";
+    $("cfg-msg").textContent = typeof n === "number" ? ("Imported " + n + " file(s).") : "Import started.";
     refresh();
   } catch (err) {
     $("cfg-msg").textContent = err.message || String(err);
@@ -313,4 +397,4 @@ function escapeHTML(s) {
 function escapeAttr(s) { return escapeHTML(s).replace(/"/g, "&quot;"); }
 
 refresh();
-setInterval(() => { if (view === "overview") refresh(); }, 3000);
+setInterval(() => { if (view === "overview") refresh(); }, 60000);

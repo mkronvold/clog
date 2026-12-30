@@ -1,0 +1,42 @@
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.x"
+      - name: Install Linux GUI deps
+        run: sudo apt-get update && sudo apt-get install -y gcc libgtk-3-dev libwebkit2gtk-4.1-dev
+      - name: Test
+        run: go test ./...
+      - name: Build release assets
+        env:
+          VERSION: ${{ github.ref_name }}
+        run: |
+          mkdir -p dist
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -tags desktop,production -ldflags "-H windowsgui -s -w -X github.com/mkronvold/clog/internal/version.Version=${VERSION#v}" -o dist/clog-windows-amd64.exe ./cmd/clog
+          CGO_ENABLED=1 GOOS=linux GOARCH=amd64 go build -tags desktop,production,webkit2_41 -ldflags "-s -w -X github.com/mkronvold/clog/internal/version.Version=${VERSION#v}" -o dist/clog-linux-amd64 ./cmd/clog
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -tags nogui -ldflags "-s -w -X github.com/mkronvold/clog/internal/version.Version=${VERSION#v}" -o dist/clog-cli-linux-amd64 ./cmd/clog
+          cp packaging/clog.desktop packaging/clog.png dist/
+          (cd dist && sha256sum clog-windows-amd64.exe clog-linux-amd64 clog-cli-linux-amd64 clog.desktop clog.png > checksums.txt)
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/clog-windows-amd64.exe
+            dist/clog-linux-amd64
+            dist/clog-cli-linux-amd64
+            dist/clog.desktop
+            dist/clog.png
+            dist/checksums.txt

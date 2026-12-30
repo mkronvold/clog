@@ -4,7 +4,15 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
+
+func TestMain(m *testing.M) {
+	if loc, err := time.LoadLocation("America/Chicago"); err == nil {
+		time.Local = loc
+	}
+	os.Exit(m.Run())
+}
 
 func TestImportAndSessionsJSON(t *testing.T) {
 	cfg := t.TempDir()
@@ -20,10 +28,13 @@ func TestImportAndSessionsJSON(t *testing.T) {
 	if code := Run([]string{"sessions", "--json"}); code != ExitOK {
 		t.Fatalf("sessions exit %d", code)
 	}
-	if code := Run([]string{"trades", "--day", "2026-12-29", "--json"}); code != ExitOK {
+	if code := Run([]string{"trades", "--day", "2026-12-29", "--by", "trade-hour", "--json"}); code != ExitOK {
 		t.Fatalf("trades exit %d", code)
 	}
-	if _, err := os.Stat(filepath.Join(cfg, "sclog", "sclog.db")); err != nil {
+	if code := Run([]string{"--version"}); code != ExitOK {
+		t.Fatalf("version exit %d", code)
+	}
+	if _, err := os.Stat(filepath.Join(cfg, "clog", "clog.db")); err != nil {
 		t.Fatal(err)
 	}
 }

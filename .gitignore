@@ -1,5 +1,5 @@
-/sclog
-/sclog.exe
+/clog
+/clog.exe
 /dist/
 *.db
 *.db-journal

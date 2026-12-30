@@ -9,12 +9,13 @@ import (
 	"strings"
 	"time"
 
-	"sclog/internal/app"
-	"sclog/internal/config"
-	"sclog/internal/find"
-	"sclog/internal/parser"
-	"sclog/internal/query"
-	"sclog/internal/webui"
+	"github.com/mkronvold/clog/internal/app"
+	"github.com/mkronvold/clog/internal/config"
+	"github.com/mkronvold/clog/internal/find"
+	"github.com/mkronvold/clog/internal/parser"
+	"github.com/mkronvold/clog/internal/query"
+	"github.com/mkronvold/clog/internal/update"
+	"github.com/mkronvold/clog/internal/webui"
 )
 
 func ListenAndServe(addr string, a *app.App) error {
@@ -51,10 +52,17 @@ func Handler(a *app.App) http.Handler {
 			http.Error(w, err.Error(), 400)
 			return
 		}
+		by := r.URL.Query().Get("by")
+		if by == "" {
+			by = "session"
+		}
 		writeJSON(w, map[string]any{
+			"by":             by,
 			"trades":         query.Trades(list),
 			"pnl_by_day":     query.PnLByDay(list),
 			"pnl_by_session": query.PnLBySession(list),
+			"pnl_runs":       query.TradeRuns(list),
+			"view":           query.PnLView(list, by),
 		})
 	})
 	mux.HandleFunc("/api/missions", func(w http.ResponseWriter, r *http.Request) {
@@ -106,7 +114,7 @@ func Handler(a *app.App) http.Handler {
 		}
 	})
 	mux.HandleFunc("/api/find", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, find.Search())
+		writeJSON(w, find.SearchContext(r.Context()))
 	})
 	mux.HandleFunc("/api/browse", func(w http.ResponseWriter, r *http.Request) {
 		cur, parent, entries, err := find.Browse(r.URL.Query().Get("path"))
@@ -129,12 +137,33 @@ func Handler(a *app.App) http.Handler {
 			http.Error(w, "method not allowed", 405)
 			return
 		}
+		if r.URL.Query().Get("background") == "1" {
+			a.ImportBackground(r.URL.Query().Get("path"))
+			writeJSON(w, map[string]any{"started": true})
+			return
+		}
 		n, err := a.Import(r.URL.Query().Get("path"))
 		if err != nil {
 			http.Error(w, err.Error(), 400)
 			return
 		}
 		writeJSON(w, map[string]int{"imported": n})
+	})
+	mux.HandleFunc("/api/import/status", func(w http.ResponseWriter, r *http.Request) {
+		running, prog := a.ImportStatus()
+		writeJSON(w, map[string]any{"running": running, "progress": prog})
+	})
+	mux.HandleFunc("/api/update/check", func(w http.ResponseWriter, r *http.Request) {
+		res, err := update.Check()
+		if err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		writeJSON(w, res)
+	})
+	mux.HandleFunc("/api/passphrase", func(w http.ResponseWriter, r *http.Request) {
+		found := a.PassphraseStatus()
+		writeJSON(w, map[string]any{"found": found.Found, "source": found.Source})
 	})
 	mux.HandleFunc("/api/events", func(w http.ResponseWriter, r *http.Request) {
 		flusher, ok := w.(http.Flusher)

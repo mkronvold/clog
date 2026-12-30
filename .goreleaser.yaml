@@ -1,10 +1,10 @@
 version: 2
-project_name: sclog
+project_name: clog
 
 builds:
   - id: windows-amd64
-    main: ./cmd/sclog
-    binary: sclog
+    main: ./cmd/clog
+    binary: clog
     goos: [windows]
     goarch: [amd64]
     env:
@@ -12,11 +12,11 @@ builds:
     flags:
       - -tags=desktop,production
     ldflags:
-      - -H windowsgui -s -w
+      - -H windowsgui -s -w -X github.com/mkronvold/clog/internal/version.Version={{.Version}}
 
   - id: linux-amd64-gui
-    main: ./cmd/sclog
-    binary: sclog
+    main: ./cmd/clog
+    binary: clog
     goos: [linux]
     goarch: [amd64]
     env:
@@ -24,11 +24,11 @@ builds:
     flags:
       - -tags=desktop,production,webkit2_41
     ldflags:
-      - -s -w
+      - -s -w -X github.com/mkronvold/clog/internal/version.Version={{.Version}}
 
   - id: linux-amd64-cli
-    main: ./cmd/sclog
-    binary: sclog-cli
+    main: ./cmd/clog
+    binary: clog-cli
     goos: [linux]
     goarch: [amd64]
     tags:
@@ -36,12 +36,21 @@ builds:
     env:
       - CGO_ENABLED=0
     ldflags:
-      - -s -w
+      - -s -w -X github.com/mkronvold/clog/internal/version.Version={{.Version}}
 
 archives:
-  - id: default
-    formats: [tar.gz]
-    name_template: "{{ .ProjectName }}_{{ .Os }}_{{ .Arch }}{{ if eq .Binary \"sclog-cli\" }}_cli{{ end }}"
+  - id: windows
+    ids: [windows-amd64]
+    formats: [binary]
+    name_template: "clog-windows-amd64"
+  - id: linux-gui
+    ids: [linux-amd64-gui]
+    formats: [binary]
+    name_template: "clog-linux-amd64"
+  - id: linux-cli
+    ids: [linux-amd64-cli]
+    formats: [binary]
+    name_template: "clog-cli-linux-amd64"
 
 checksum:
   name_template: checksums.txt

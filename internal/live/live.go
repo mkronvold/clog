@@ -6,9 +6,9 @@ import (
 	"sync"
 	"time"
 
-	"sclog/internal/metrics"
-	"sclog/internal/parser"
-	"sclog/internal/store"
+	"github.com/mkronvold/clog/internal/metrics"
+	"github.com/mkronvold/clog/internal/parser"
+	"github.com/mkronvold/clog/internal/store"
 )
 
 type Watcher struct {
@@ -62,7 +62,6 @@ func (w *Watcher) tick() {
 	}
 	logPath := filepath.Join(w.GameDir, "Game.log")
 	st, err := os.Stat(logPath)
-	running := metrics.GameRunning()
 	if err != nil {
 		return
 	}
@@ -72,13 +71,12 @@ func (w *Watcher) tick() {
 	w.lastSize = size
 	w.mu.Unlock()
 
-	// Recreated or truncated Game.log means a new launch.
 	if prev > 0 && size < prev {
 		w.importFile(logPath, true)
 		return
 	}
-	if size != prev || running {
-		w.importFile(logPath, size != prev)
+	if size != prev {
+		w.importFile(logPath, true)
 	}
 }
 
@@ -111,12 +109,6 @@ func ImportGameDir(st *store.Store, gameDir string) (int, error) {
 	}
 	if c, err := store.ImportPath(st, gameDir); err == nil {
 		n += c
-	}
-	backups := filepath.Join(gameDir, "logbackups")
-	if stt, err := os.Stat(backups); err == nil && stt.IsDir() {
-		if c, err := store.ImportPath(st, backups); err == nil {
-			n += c
-		}
 	}
 	return n, nil
 }
