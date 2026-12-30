@@ -333,6 +333,37 @@ function uniqueLocs(list) {
   return out;
 }
 
+const CARD_PILL_FONT = "12px Segoe UI, sans-serif";
+const CARD_PILL_GAP = 6;
+const CARD_PILL_ROW = 24;
+const CARD_PILL_AFTER = 22;
+const CARD_PILL_PAD_X = 8;
+
+function layoutLocationPills(locations, measureTextWidth, pad, width, startY) {
+  const locs = uniqueLocs(locations);
+  const pills = [];
+  let y = startY || 0;
+  if (!locs.length) return { pills, rows: 0, endY: y, extra: 0 };
+  let x = pad;
+  let rows = 1;
+  for (const loc of locs) {
+    const w = Math.ceil(measureTextWidth(loc)) + CARD_PILL_PAD_X * 2;
+    if (x + w > width - pad) {
+      x = pad;
+      y += CARD_PILL_ROW;
+      rows += 1;
+    }
+    pills.push({ text: loc, x, y, w });
+    x += w + CARD_PILL_GAP;
+  }
+  return {
+    pills,
+    rows,
+    endY: y + CARD_PILL_AFTER,
+    extra: (rows - 1) * CARD_PILL_ROW + CARD_PILL_AFTER,
+  };
+}
+
 function locationPills(list) {
   const locs = uniqueLocs(list);
   if (!locs.length) return "";
@@ -749,9 +780,17 @@ async function renderCardPNG(card) {
   const width = 920;
   const rowH = 26;
   const commodities = card.commodities || [];
-  const pillLocs = uniqueLocs(card.locations);
-  const pillRows = pillLocs.length ? Math.max(1, Math.ceil(pillLocs.length / 3)) : 0;
-  const height = pad + 28 + 22 + 22 + pillRows * 24 + 18 + 28 + (commodities.length + 1) * rowH + 36 + pad;
+  const measure = document.createElement("canvas").getContext("2d");
+  measure.font = CARD_PILL_FONT;
+  const pillStartY = pad + 8 + 22 + 20;
+  const pillLayout = layoutLocationPills(
+    card.locations,
+    (loc) => measure.measureText(loc).width,
+    pad,
+    width,
+    pillStartY,
+  );
+  const height = pad + 28 + 22 + 22 + pillLayout.extra + 18 + 28 + (commodities.length + 1) * rowH + 36 + pad;
   const canvas = document.createElement("canvas");
   canvas.width = width * scale;
   canvas.height = height * scale;
@@ -774,25 +813,18 @@ async function renderCardPNG(card) {
   ctx.font = "13px Segoe UI, sans-serif";
   ctx.fillText(card.range, pad, y);
   y += 20;
-  if (pillLocs.length) {
-    let x = pad;
-    ctx.font = "12px Segoe UI, sans-serif";
-    for (const loc of pillLocs) {
-      const w = Math.ceil(ctx.measureText(loc).width) + 16;
-      if (x + w > width - pad) {
-        x = pad;
-        y += 24;
-      }
+  if (pillLayout.pills.length) {
+    ctx.font = CARD_PILL_FONT;
+    for (const pill of pillLayout.pills) {
       ctx.fillStyle = "#1d2833";
-      roundRect(ctx, x, y - 14, w, 20, 10);
+      roundRect(ctx, pill.x, pill.y - 14, pill.w, 20, 10);
       ctx.fill();
       ctx.strokeStyle = "#2a3340";
       ctx.stroke();
       ctx.fillStyle = "#e6edf5";
-      ctx.fillText(loc, x + 8, y);
-      x += w + 6;
+      ctx.fillText(pill.text, pill.x + CARD_PILL_PAD_X, pill.y);
     }
-    y += 22;
+    y = pillLayout.endY;
   }
   ctx.fillStyle = "#e6edf5";
   const summary = `duration ${fmtDur(card.duration_sec)}   cost ${card.cost}   sales ${card.sale}   profit ${card.profit}   margin ${((card.margin || 0) * 100).toFixed(1)}%   ${Math.round(card.auec_per_hour || 0)} aUEC/h`;
