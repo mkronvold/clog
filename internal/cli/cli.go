@@ -393,13 +393,10 @@ func cmdAutoUpdate(v string) int {
 		fmt.Fprintln(os.Stderr, "--autoupdate requires true or false")
 		return ExitUsage
 	}
-	cfg, err := config.Load()
+	_, err := config.Update(func(cfg *config.Config) {
+		cfg.AutoUpdate = on
+	})
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return ExitError
-	}
-	cfg.AutoUpdate = on
-	if err := config.Save(cfg); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return ExitError
 	}
@@ -778,12 +775,14 @@ func cmdConfig(args []string) int {
 			fmt.Fprintln(os.Stderr, "ui_scale must be a number")
 			return ExitUsage
 		}
-		cfg.UIScale = config.ClampUIScale(n)
-		if err := config.Save(cfg); err != nil {
+		saved, err := config.Update(func(cfg *config.Config) {
+			cfg.UIScale = config.ClampUIScale(n)
+		})
+		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			return ExitError
 		}
-		fmt.Println(cfg.UIScale)
+		fmt.Println(saved.UIScale)
 		return ExitOK
 	}
 	fmt.Fprintln(os.Stderr, "usage: clog config [get ui_scale|set ui_scale N]")

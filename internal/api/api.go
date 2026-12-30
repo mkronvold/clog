@@ -162,12 +162,15 @@ func Handler(a *app.App) http.Handler {
 			http.Error(w, err.Error(), 400)
 			return
 		}
-		a.Cfg.UIScale = config.ClampUIScale(body.UIScale)
-		if err := config.Save(a.Cfg); err != nil {
+		saved, err := config.Update(func(cfg *config.Config) {
+			cfg.UIScale = config.ClampUIScale(body.UIScale)
+		})
+		if err != nil {
 			http.Error(w, err.Error(), 400)
 			return
 		}
-		writeJSON(w, map[string]any{"ui_scale": a.Cfg.UIScale})
+		a.Cfg.UIScale = saved.UIScale
+		writeJSON(w, map[string]any{"ui_scale": saved.UIScale})
 	})
 	mux.HandleFunc("/api/config", func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {

@@ -232,11 +232,14 @@ func (d *Desktop) GetConfig() config.Config {
 }
 
 func (d *Desktop) SaveUIScale(scale int) (int, error) {
-	d.app.Cfg.UIScale = config.ClampUIScale(scale)
-	if err := config.Save(d.app.Cfg); err != nil {
+	saved, err := config.Update(func(cfg *config.Config) {
+		cfg.UIScale = config.ClampUIScale(scale)
+	})
+	if err != nil {
 		return d.app.Cfg.UIScale, err
 	}
-	return d.app.Cfg.UIScale, nil
+	d.app.Cfg.UIScale = saved.UIScale
+	return saved.UIScale, nil
 }
 
 func (d *Desktop) SaveConfig(cfg config.Config) error {

@@ -202,8 +202,12 @@ func (a *App) maybeAutoUpdate() {
 		}
 	}
 	res, err := update.Check()
-	a.Cfg.LastUpdateCheck = time.Now().UTC().Format(time.RFC3339)
-	_ = config.Save(a.Cfg)
+	stamp := time.Now().UTC().Format(time.RFC3339)
+	if saved, err := config.Update(func(cfg *config.Config) {
+		cfg.LastUpdateCheck = stamp
+	}); err == nil {
+		a.Cfg.LastUpdateCheck = saved.LastUpdateCheck
+	}
 	if err != nil || !res.Available {
 		return
 	}
@@ -241,7 +245,11 @@ func (a *App) SaveConfig(cfg config.Config) error {
 			cfg.ShaderCacheDir = find.DetectShaderCache(cfg.GameDir)
 		}
 	}
-	if err := config.Save(cfg); err != nil {
+	if _, err := config.Update(func(dst *config.Config) {
+		window := dst.Window
+		*dst = cfg
+		dst.Window = window
+	}); err != nil {
 		return err
 	}
 	return a.ReloadConfig()

@@ -13,6 +13,8 @@ func TestStateChangingEndpointsRejectCrossOriginForms(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", dir)
 	t.Setenv("HOME", dir)
+	t.Setenv("APPDATA", dir)
+	t.Setenv("LOCALAPPDATA", dir)
 	a, err := app.Open()
 	if err != nil {
 		t.Fatal(err)

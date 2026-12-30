@@ -5,7 +5,10 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sync"
 )
+
+var configMu sync.Mutex
 
 type WindowState struct {
 	X         int  `json:"x"`
@@ -182,6 +185,12 @@ func DBPath() (string, error) {
 }
 
 func Load() (Config, error) {
+	configMu.Lock()
+	defer configMu.Unlock()
+	return loadLocked()
+}
+
+func loadLocked() (Config, error) {
 	cfg := Default()
 	path, err := Path()
 	if err != nil {
@@ -197,6 +206,11 @@ func Load() (Config, error) {
 	if err := json.Unmarshal(data, &cfg); err != nil {
 		return cfg, err
 	}
+	normalize(&cfg)
+	return cfg, nil
+}
+
+func normalize(cfg *Config) {
 	if cfg.Listen == "" {
 		cfg.Listen = "127.0.0.1:8787"
 	}
@@ -213,29 +227,75 @@ func Load() (Config, error) {
 		cfg.Window.Height = 800
 	}
 	cfg.UIScale = ClampUIScale(cfg.UIScale)
+}
+
+// Update reloads config, applies fn, and saves the result under one lock.
+func Update(fn func(*Config)) (Config, error) {
+	configMu.Lock()
+	defer configMu.Unlock()
+	cfg, err := loadLocked()
+	if err != nil {
+		return cfg, err
+	}
+	if fn != nil {
+		fn(&cfg)
+	}
+	normalize(&cfg)
+	if err := saveLocked(cfg); err != nil {
+		return cfg, err
+	}
 	return cfg, nil
 }
 
 func Save(cfg Config) error {
+	_, err := Update(func(dst *Config) {
+		*dst = cfg
+	})
+	return err
+}
+
+func saveLocked(cfg Config) error {
 	path, err := Path()
 	if err != nil {
 		return err
 	}
-	cfg.UIScale = ClampUIScale(cfg.UIScale)
 	data, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, data, 0o600)
-}
-
-func SaveWindow(ws WindowState) error {
-	cfg, err := Load()
+	dir := filepath.Dir(path)
+	tmp, err := os.CreateTemp(dir, ".config-*.tmp")
 	if err != nil {
 		return err
 	}
-	cfg.Window = ws
-	return Save(cfg)
+	tmpName := tmp.Name()
+	defer os.Remove(tmpName)
+	if err := tmp.Chmod(0o600); err != nil {
+		tmp.Close()
+		return err
+	}
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpName, path); err != nil {
+		return err
+	}
+	return nil
+}
+
+func SaveWindow(ws WindowState) error {
+	_, err := Update(func(cfg *Config) {
+		cfg.Window = ws
+	})
+	return err
 }
 
 func DefaultShaderCache() string {

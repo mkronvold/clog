@@ -9,6 +9,8 @@ func TestWaitTelemetrySkipsWithoutPassphrase(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", dir)
 	t.Setenv("HOME", dir)
+	t.Setenv("APPDATA", dir)
+	t.Setenv("LOCALAPPDATA", dir)
 	a, err := Open()
 	if err != nil {
 		t.Fatal(err)

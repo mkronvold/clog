@@ -21,6 +21,8 @@ func TestImportAndSessionsJSON(t *testing.T) {
 	cfg := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", cfg)
 	t.Setenv("HOME", cfg)
+	t.Setenv("APPDATA", cfg)
+	t.Setenv("LOCALAPPDATA", cfg)
 	logs, err := filepath.Abs(filepath.Join("..", "..", "testdata", "logs"))
 	if err != nil {
 		t.Fatal(err)
@@ -76,6 +78,8 @@ func TestTradesGroupCSV(t *testing.T) {
 	cfg := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", cfg)
 	t.Setenv("HOME", cfg)
+	t.Setenv("APPDATA", cfg)
+	t.Setenv("LOCALAPPDATA", cfg)
 	logs, err := filepath.Abs(filepath.Join("..", "..", "testdata", "logs"))
 	if err != nil {
 		t.Fatal(err)

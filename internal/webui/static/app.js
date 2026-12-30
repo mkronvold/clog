@@ -78,8 +78,31 @@ function applyUIScale(n, persist) {
   if (slider) slider.value = String(uiScale);
   if (num) num.value = String(uiScale);
   if (readout) readout.textContent = uiScale + "%";
-  if (persist) {
-    api.saveUIScale(uiScale).catch((err) => toast(err.message || String(err)));
+  if (persist) queueUIScaleSave(uiScale);
+}
+
+let scaleSaveTimer = 0;
+let scaleSaveInFlight = false;
+let latestScaleSave = null;
+
+function queueUIScaleSave(scale) {
+  latestScaleSave = scale;
+  clearTimeout(scaleSaveTimer);
+  scaleSaveTimer = setTimeout(flushUIScaleSave, 200);
+}
+
+async function flushUIScaleSave() {
+  if (scaleSaveInFlight || latestScaleSave == null) return;
+  const value = latestScaleSave;
+  latestScaleSave = null;
+  scaleSaveInFlight = true;
+  try {
+    await api.saveUIScale(value);
+  } catch (err) {
+    toast(err.message || String(err));
+  } finally {
+    scaleSaveInFlight = false;
+    if (latestScaleSave != null) flushUIScaleSave();
   }
 }
 let view = "overview";
