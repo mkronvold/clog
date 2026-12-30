@@ -1,0 +1,117 @@
+package query
+
+import (
+	"sort"
+	"strings"
+)
+
+// SortServers orders shard rows. Missing values ("no api", no FPS, no frame stats)
+// always sort last, regardless of direction. Unknown columns fall back to joins.
+func SortServers(rows []ServerRow, column string, desc bool) {
+	col := strings.ToLower(strings.TrimSpace(column))
+	if col == "" {
+		col = "joins"
+		desc = true
+	}
+	sort.SliceStable(rows, func(i, j int) bool {
+		a, b := rows[i], rows[j]
+		am, bm := serverMissing(a, col), serverMissing(b, col)
+		if am != bm {
+			return !am && bm
+		}
+		cmp := compareServer(a, b, col)
+		if cmp == 0 {
+			return a.Shard < b.Shard
+		}
+		if desc {
+			return cmp > 0
+		}
+		return cmp < 0
+	})
+}
+
+func serverMissing(r ServerRow, col string) bool {
+	switch col {
+	case "name", "shard_name":
+		return r.ShardName == nil || *r.ShardName == "" || r.ShardNameSource == "no api"
+	case "fps", "server_fps":
+		return r.ServerFPS.Samples == 0
+	case "frame", "frame_time", "worst", "worst_frame_ms":
+		return r.ServerFPS.FrameSamples == 0
+	case "overruns", "overrun":
+		return r.ServerFPS.FrameSamples == 0
+	case "last", "last_joined":
+		return r.LastJoined == ""
+	case "source":
+		return r.ServerFPS.Source == ""
+	default:
+		return false
+	}
+}
+
+func compareServer(a, b ServerRow, col string) int {
+	switch col {
+	case "shard":
+		return strings.Compare(strings.ToLower(a.Shard), strings.ToLower(b.Shard))
+	case "name", "shard_name":
+		an, bn := "", ""
+		if a.ShardName != nil {
+			an = *a.ShardName
+		}
+		if b.ShardName != nil {
+			bn = *b.ShardName
+		}
+		return strings.Compare(strings.ToLower(an), strings.ToLower(bn))
+	case "region":
+		return strings.Compare(strings.ToLower(a.Region), strings.ToLower(b.Region))
+	case "joins":
+		return cmpInt(a.Joins, b.Joins)
+	case "time", "duration":
+		return cmpInt64(a.TotalSec, b.TotalSec)
+	case "last", "last_joined":
+		return strings.Compare(a.LastJoined, b.LastJoined)
+	case "fps", "server_fps":
+		return cmpFloat(a.ServerFPS.Avg, b.ServerFPS.Avg)
+	case "frame", "frame_time", "worst", "worst_frame_ms":
+		return cmpFloat(a.ServerFPS.WorstFrameMS, b.ServerFPS.WorstFrameMS)
+	case "overruns", "overrun":
+		return cmpInt(a.ServerFPS.Overruns, b.ServerFPS.Overruns)
+	case "source":
+		return strings.Compare(a.ServerFPS.Source, b.ServerFPS.Source)
+	default:
+		return cmpInt(a.Joins, b.Joins)
+	}
+}
+
+func cmpInt(a, b int) int {
+	switch {
+	case a < b:
+		return -1
+	case a > b:
+		return 1
+	default:
+		return 0
+	}
+}
+
+func cmpInt64(a, b int64) int {
+	switch {
+	case a < b:
+		return -1
+	case a > b:
+		return 1
+	default:
+		return 0
+	}
+}
+
+func cmpFloat(a, b float64) int {
+	switch {
+	case a < b:
+		return -1
+	case a > b:
+		return 1
+	default:
+		return 0
+	}
+}

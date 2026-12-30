@@ -36,6 +36,8 @@ type App struct {
 type Status struct {
 	GameRunning     bool               `json:"game_running"`
 	CurrentShard    string             `json:"current_shard,omitempty"`
+	ShardName       *string            `json:"shard_name"`
+	ShardNameSource string             `json:"shard_name_source,omitempty"`
 	SessionID       string             `json:"session_id,omitempty"`
 	SessionPnL      query.PnLGroup     `json:"session_pnl"`
 	GameDir         string             `json:"game_dir,omitempty"`
@@ -166,7 +168,7 @@ func (a *App) startFPS() {
 				return
 			case <-t.C:
 				snap := a.Tele.Snapshot()
-				if snap.ServerFPS <= 0 {
+				if snap.ServerFPS <= 0 && snap.ShardName == "" && !snap.HasServer {
 					continue
 				}
 				sess, err := a.Store.LatestSession()
@@ -177,7 +179,7 @@ func (a *App) startFPS() {
 				if shard == "" && len(sess.Shards) > 0 {
 					shard = sess.Shards[len(sess.Shards)-1].Shard
 				}
-				_ = a.Store.RecordServerFPS(sess.ID, shard, snap.ServerFPS)
+				_ = a.Store.RecordTelemetry(sess.ID, shard, snap.ShardName, snap.ServerFPS, snap.ServerFrameMS, snap.ServerHitch, snap.HasServer)
 			}
 		}
 	}()
@@ -363,6 +365,12 @@ func (a *App) Status() Status {
 		st.ServerFPS = sess.ServerFPS
 		if n := len(sess.Shards); n > 0 {
 			st.CurrentShard = sess.Shards[n-1].Shard
+			st.ShardNameSource = "no api"
+			if sess.Shards[n-1].ShardName != "" && sess.Shards[n-1].ShardNameSource == "telemetry" {
+				name := sess.Shards[n-1].ShardName
+				st.ShardName = &name
+				st.ShardNameSource = "telemetry"
+			}
 			if sess.Shards[n-1].ServerFPS.Samples > 0 {
 				st.ServerFPS = sess.Shards[n-1].ServerFPS
 			}

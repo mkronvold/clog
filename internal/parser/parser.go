@@ -105,10 +105,10 @@ func ParseReader(path string, r io.Reader) (*Session, error) {
 }
 
 type Builder struct {
-	path       string
-	sess       Session
-	missions   map[string]*Mission
-	order      []string
+	path         string
+	sess         Session
+	missions     map[string]*Mission
+	order        []string
 	lastTS       time.Time
 	lastLoad     time.Time
 	fpsSum       float64
@@ -122,6 +122,11 @@ type Builder struct {
 	srvMax       float64
 	srvN         int
 	srvTarget    float64
+	pendingFPS   []fpsSample
+}
+
+type fpsSample struct {
+	fps, target float64
 }
 
 func NewBuilder(path string) *Builder {
@@ -258,8 +263,14 @@ func (b *Builder) Finish() *Session {
 			Source:  "log",
 		}
 	}
+	b.flushPendingFPS()
 	for i := range s.Shards {
 		finalizeShardFPS(&s.Shards[i])
+	}
+	// Single-shard sessions: if every sample landed before Join PU was recorded
+	// on an older parse path, still surface the session average on that visit.
+	if len(s.Shards) == 1 && s.Shards[0].ServerFPS.Samples == 0 && s.ServerFPS.Samples > 0 {
+		s.Shards[0].ServerFPS = s.ServerFPS
 	}
 	if s.SessionUUID != "" {
 		s.ID = s.SessionUUID
@@ -538,13 +549,18 @@ func (b *Builder) addShard(ts time.Time, shard, addr string, port int) {
 	}
 	region, regionName := RegionFromShard(shard)
 	s.Shards = append(s.Shards, ShardJoin{
-		Shard:      shard,
-		Region:     region,
-		RegionName: regionName,
-		JoinedAt:   ts,
-		Address:    addr,
-		Port:       port,
+		Shard:           shard,
+		Region:          region,
+		RegionShort:     RegionShort(region),
+		RegionName:      regionName,
+		JoinedAt:        ts,
+		Address:         addr,
+		Port:            port,
+		ShardNameSource: "no api",
 	})
+	// Population Manager Stats often appear while the client is still loading,
+	// before <Join PU>. Attach those samples to the visit that just started.
+	b.flushPendingFPS()
 }
 
 func (b *Builder) addServerFPS(fps, target float64) {
@@ -571,21 +587,41 @@ func (b *Builder) addServerFPS(fps, target float64) {
 	s.Perf.FPSSamples++
 
 	if n := len(s.Shards); n > 0 && s.Shards[n-1].LeftAt.IsZero() {
-		sh := &s.Shards[n-1]
-		if sh.fpsN == 0 || fps < sh.ServerFPS.Min {
-			sh.ServerFPS.Min = fps
-		}
-		if fps > sh.ServerFPS.Max {
-			sh.ServerFPS.Max = fps
-		}
-		sh.fpsSum += fps
-		sh.fpsN++
-		sh.ServerFPS.Samples = sh.fpsN
-		sh.ServerFPS.Source = "log"
-		if target > 0 {
-			sh.ServerFPS.Target = target
-		}
+		b.attachFPS(&s.Shards[n-1], fps, target)
+		return
 	}
+	b.pendingFPS = append(b.pendingFPS, fpsSample{fps: fps, target: target})
+}
+
+func (b *Builder) attachFPS(sh *ShardJoin, fps, target float64) {
+	if sh.fpsN == 0 || fps < sh.ServerFPS.Min {
+		sh.ServerFPS.Min = fps
+	}
+	if fps > sh.ServerFPS.Max {
+		sh.ServerFPS.Max = fps
+	}
+	sh.fpsSum += fps
+	sh.fpsN++
+	sh.ServerFPS.Samples = sh.fpsN
+	sh.ServerFPS.Source = "log"
+	if target > 0 {
+		sh.ServerFPS.Target = target
+	}
+}
+
+func (b *Builder) flushPendingFPS() {
+	if len(b.pendingFPS) == 0 {
+		return
+	}
+	n := len(b.sess.Shards)
+	if n == 0 {
+		return
+	}
+	sh := &b.sess.Shards[n-1]
+	for _, sample := range b.pendingFPS {
+		b.attachFPS(sh, sample.fps, sample.target)
+	}
+	b.pendingFPS = nil
 }
 
 func finalizeShardFPS(sh *ShardJoin) {

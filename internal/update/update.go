@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -37,9 +38,16 @@ type CheckResult struct {
 	Current   string `json:"current"`
 	Latest    string `json:"latest"`
 	Available bool   `json:"available"`
+	NoRelease bool   `json:"no_release,omitempty"`
 	Asset     string `json:"asset,omitempty"`
 	URL       string `json:"url,omitempty"`
 }
+
+// ErrNoRelease means the GitHub repository has no published releases yet.
+var ErrNoRelease = errors.New("no releases published yet")
+
+// releasesLatestURL is overridden in tests.
+var releasesLatestURL = "https://api.github.com/repos/" + version.Repo + "/releases/latest"
 
 func Current() string {
 	v := strings.TrimSpace(version.Version)
@@ -51,6 +59,9 @@ func Current() string {
 
 func Check() (CheckResult, error) {
 	rel, err := latestRelease()
+	if errors.Is(err, ErrNoRelease) {
+		return CheckResult{Current: Current(), NoRelease: true}, nil
+	}
 	if err != nil {
 		return CheckResult{Current: Current()}, err
 	}
@@ -70,6 +81,9 @@ func Check() (CheckResult, error) {
 
 func Apply() error {
 	rel, err := latestRelease()
+	if errors.Is(err, ErrNoRelease) {
+		return ErrNoRelease
+	}
 	if err != nil {
 		return err
 	}
@@ -111,8 +125,7 @@ func Apply() error {
 }
 
 func latestRelease() (*Release, error) {
-	url := "https://api.github.com/repos/" + version.Repo + "/releases/latest"
-	req, err := http.NewRequest(http.MethodGet, url, nil)
+	req, err := http.NewRequest(http.MethodGet, releasesLatestURL, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -124,6 +137,9 @@ func latestRelease() (*Release, error) {
 		return nil, err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return nil, ErrNoRelease
+	}
 	if resp.StatusCode != 200 {
 		return nil, fmt.Errorf("github releases: HTTP %d", resp.StatusCode)
 	}

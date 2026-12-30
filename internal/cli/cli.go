@@ -38,6 +38,9 @@ type options struct {
 	doUpdate   bool
 	autoupdate string
 	showVer    bool
+	csv        bool
+	sort       string
+	desc       bool
 }
 
 func Run(args []string) int {
@@ -220,6 +223,18 @@ func parseCmd(opts options, args []string) (options, []string, error) {
 			opts.session = v
 		case strings.HasPrefix(a, "--session="):
 			opts.session = strings.TrimPrefix(a, "--session=")
+		case a == "--csv":
+			opts.csv = true
+		case a == "--desc":
+			opts.desc = true
+		case a == "--sort":
+			v, err := need()
+			if err != nil {
+				return opts, nil, err
+			}
+			opts.sort = v
+		case strings.HasPrefix(a, "--sort="):
+			opts.sort = strings.TrimPrefix(a, "--sort=")
 		case a == "--by":
 			v, err := need()
 			if err != nil {
@@ -250,9 +265,9 @@ Usage:
   clog                         Open the native desktop window
   clog gui                     Open the native desktop window
   clog sessions [--since 7d] [--day YYYY-MM-DD] [--json]
-  clog trades [--day YYYY-MM-DD] [--session ID] [--by session|session-hour|trade|trade-hour] [--json]
+  clog trades [--day YYYY-MM-DD] [--session ID] [--by session|trade] [--json] [--csv]
   clog missions [--status completed|abandoned|failed|accepted|deactivated|withdrawn] [--json]
-  clog servers [--json]
+  clog servers [--json] [--sort shard|name|region|joins|time|last|fps|frame|overruns|source] [--desc]
   clog status [--json]
   clog watch [--json]
   clog import [dir]
@@ -285,6 +300,8 @@ func cmdCheck(opts options) int {
 	}
 	if opts.json {
 		_ = json.NewEncoder(os.Stdout).Encode(res)
+	} else if res.NoRelease {
+		fmt.Printf("no releases published yet (current: %s)\n", res.Current)
 	} else if res.Available {
 		fmt.Printf("update available: %s -> %s\n", res.Current, res.Latest)
 	} else {
@@ -360,14 +377,20 @@ func cmdTrades(a *app.App, opts options) int {
 		}
 		list = filtered
 	}
-	by := opts.by
-	if by == "" {
-		by = "session"
-	}
+	by := query.NormalizeBy(opts.by)
 	rows := query.Trades(list)
 	pnlDay := query.PnLByDay(list)
 	pnlSess := query.PnLBySession(list)
 	runs := query.TradeRuns(list)
+	if opts.csv {
+		text, err := query.TradesCSV(list, by)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return ExitError
+		}
+		fmt.Print(text)
+		return ExitOK
+	}
 	if opts.json {
 		return writeJSON(map[string]any{
 			"by":             by,
@@ -386,36 +409,27 @@ func cmdTrades(a *app.App, opts options) int {
 	}
 	w.Flush()
 	fmt.Println()
-	switch by {
-	case "session-hour":
-		fmt.Println("P&L by session per hour")
-		for _, g := range pnlSess {
-			fmt.Printf("  %s  profit %d  %.0f aUEC/h  %s\n", g.Day, g.Profit, g.AUECPerHour, parser.FormatDuration(g.DurationSec))
-		}
-	case "trade", "trade-hour":
+	if by == "trade" {
 		fmt.Println("P&L by trade run")
 		for _, r := range runs {
-			rate := ""
-			if by == "trade-hour" {
-				rate = fmt.Sprintf("  %.0f aUEC/h", r.AUECPerHour)
-			}
-			fmt.Printf("  %s → %s  cost %d  sale %d  profit %d  margin %.1f%%%s\n",
-				r.StartedAt, r.EndedAt, r.Cost, r.Sale, r.Profit, r.Margin*100, rate)
+			fmt.Printf("  %s → %s  %s  cost %d  sale %d  profit %d  margin %.1f%%  %.0f aUEC/h\n",
+				r.StartedAt, r.EndedAt, parser.FormatDuration(r.DurationSec), r.Cost, r.Sale, r.Profit, r.Margin*100, r.AUECPerHour)
 			for _, c := range r.Commodities {
-				fmt.Printf("    %s  buy %.0f SCU / %d  sell %.0f SCU / %d  profit %d  %.0f /SCU\n",
-					c.Commodity, c.BuySCU, c.Cost, c.SellSCU, c.Sale, c.Profit, c.ProfitPerSCU)
+				fmt.Printf("    %s  buy %.0f SCU / %d  sell %.0f SCU / %d  profit %d  %.0f /SCU  %.0f aUEC/h\n",
+					c.Commodity, c.BuySCU, c.Cost, c.SellSCU, c.Sale, c.Profit, c.ProfitPerSCU, c.AUECPerHour)
 			}
 		}
-	default:
-		fmt.Println("P&L by session")
-		for _, g := range pnlSess {
-			fmt.Printf("  %s  cost %d  sale %d  profit %d  margin %.1f%%\n", g.Day, g.Cost, g.Sale, g.Profit, g.Margin*100)
-		}
-		fmt.Println()
-		fmt.Println("P&L by day")
-		for _, g := range pnlDay {
-			fmt.Printf("  %s  cost %d  sale %d  profit %d  %.0f aUEC/h\n", g.Day, g.Cost, g.Sale, g.Profit, g.AUECPerHour)
-		}
+		return ExitOK
+	}
+	fmt.Println("P&L by session")
+	for _, g := range pnlSess {
+		fmt.Printf("  %s  %s  cost %d  sale %d  profit %d  margin %.1f%%  %.0f aUEC/h\n",
+			g.Day, parser.FormatDuration(g.DurationSec), g.Cost, g.Sale, g.Profit, g.Margin*100, g.AUECPerHour)
+	}
+	fmt.Println()
+	fmt.Println("P&L by day")
+	for _, g := range pnlDay {
+		fmt.Printf("  %s  cost %d  sale %d  profit %d  %.0f aUEC/h\n", g.Day, g.Cost, g.Sale, g.Profit, g.AUECPerHour)
 	}
 	return ExitOK
 }
@@ -451,19 +465,31 @@ func cmdServers(a *app.App, opts options) int {
 	}
 	servers := query.Servers(list)
 	regions := query.Regions(list)
+	col, desc := a.Cfg.ServersSort, a.Cfg.ServersSortDesc
+	if opts.sort != "" {
+		col = opts.sort
+		desc = opts.desc
+	} else if opts.desc {
+		desc = true
+	}
+	query.SortServers(servers, col, desc)
 	if opts.json {
 		return writeJSON(map[string]any{"servers": servers, "regions": regions})
 	}
 	w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(w, "SHARD\tREGION\tJOINS\tTIME\tSERVER FPS\tSOURCE")
+	fmt.Fprintln(w, "SHARD\tNAME\tREGION\tJOINS\tTIME\tSERVER FPS\tSOURCE")
 	for _, s := range servers {
-		fmt.Fprintf(w, "%s\t%s\t%d\t%s\t%s\t%s\n", s.Shard, s.RegionName, s.Joins, parser.FormatDuration(s.TotalSec), fmtFPS(s.ServerFPS), s.ServerFPS.Source)
+		name := "no api"
+		if s.ShardName != nil && *s.ShardName != "" {
+			name = *s.ShardName
+		}
+		fmt.Fprintf(w, "%s\t%s\t%s\t%d\t%s\t%s\t%s\n", s.Shard, name, s.RegionShort, s.Joins, parser.FormatDuration(s.TotalSec), fmtFPS(s.ServerFPS), s.ServerFPS.Source)
 	}
 	w.Flush()
 	fmt.Println()
 	fmt.Println("Regions")
 	for _, r := range regions {
-		fmt.Printf("  %s  joins %d  %s  server fps %s (%s)\n", r.RegionName, r.Joins, parser.FormatDuration(r.TotalSec), fmtFPS(r.ServerFPS), r.ServerFPS.Source)
+		fmt.Printf("  %s  joins %d  %s  server fps %s (%s)\n", r.RegionShort, r.Joins, parser.FormatDuration(r.TotalSec), fmtFPS(r.ServerFPS), r.ServerFPS.Source)
 	}
 	return ExitOK
 }
@@ -472,7 +498,11 @@ func fmtFPS(s parser.FPSStats) string {
 	if s.Samples == 0 {
 		return "—"
 	}
-	return fmt.Sprintf("%.1f avg / %.1f min (%d)", s.Avg, s.Min, s.Samples)
+	out := fmt.Sprintf("%.1f avg / %.1f min (%d)", s.Avg, s.Min, s.Samples)
+	if s.FrameSamples > 0 {
+		out += fmt.Sprintf(", worst %.0f ms, %d overruns", s.WorstFrameMS, s.Overruns)
+	}
+	return out
 }
 
 func cmdStatus(a *app.App, opts options) int {
@@ -485,7 +515,12 @@ func cmdStatus(a *app.App, opts options) int {
 	fmt.Printf("channel: %s\n", st.Channel)
 	fmt.Printf("game_dir: %s\n", st.GameDir)
 	fmt.Printf("session: %s\n", st.SessionID)
+	name := "no api"
+	if st.ShardName != nil && *st.ShardName != "" {
+		name = *st.ShardName
+	}
 	fmt.Printf("shard: %s\n", st.CurrentShard)
+	fmt.Printf("shard_name: %s\n", name)
 	fmt.Printf("last_played: %s\n", st.LastPlayedLocal)
 	fmt.Printf("session_pnl: profit %d  cost %d  sale %d\n", st.SessionPnL.Profit, st.SessionPnL.Cost, st.SessionPnL.Sale)
 	fmt.Printf("server_fps: %s (%s)\n", fmtFPS(st.ServerFPS), st.ServerFPS.Source)

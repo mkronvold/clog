@@ -26,6 +26,8 @@ type Config struct {
 	AutoUpdate          bool        `json:"auto_update"`
 	LastUpdateCheck     string      `json:"last_update_check,omitempty"`
 	Window              WindowState `json:"window"`
+	ServersSort         string      `json:"servers_sort,omitempty"`
+	ServersSortDesc     bool        `json:"servers_sort_desc,omitempty"`
 }
 
 func Default() Config {

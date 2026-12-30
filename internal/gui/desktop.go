@@ -4,18 +4,22 @@ package gui
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
 	"io/fs"
+	"os"
+	"strings"
 	"time"
 
+	"github.com/mkronvold/clog/build"
 	"github.com/mkronvold/clog/internal/app"
+	"github.com/mkronvold/clog/internal/clipboard"
 	"github.com/mkronvold/clog/internal/config"
 	"github.com/mkronvold/clog/internal/find"
 	"github.com/mkronvold/clog/internal/metrics"
 	"github.com/mkronvold/clog/internal/query"
 	"github.com/mkronvold/clog/internal/update"
 	"github.com/mkronvold/clog/internal/webui"
-	"github.com/mkronvold/clog/build"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -42,6 +46,12 @@ func Run() error {
 		return err
 	}
 	cfg := a.Cfg
+	if cfg.Window.Width < 900 {
+		cfg.Window.Width = 900
+	}
+	if cfg.Window.Height < 600 {
+		cfg.Window.Height = 600
+	}
 	startState := options.Normal
 	if cfg.Window.Maximised {
 		startState = options.Maximised
@@ -52,6 +62,7 @@ func Run() error {
 		Height:           cfg.Window.Height,
 		MinWidth:         900,
 		MinHeight:        600,
+		DisableResize:    false,
 		Frameless:        true,
 		AlwaysOnTop:      cfg.Window.Pinned,
 		WindowStartState: startState,
@@ -62,9 +73,10 @@ func Run() error {
 		OnShutdown:       d.shutdown,
 		Bind:             []interface{}{d},
 		Windows: &windows.Options{
-			WebviewIsTransparent: false,
-			WindowIsTranslucent:  false,
-			DisableWindowIcon:    false,
+			WebviewIsTransparent:              false,
+			WindowIsTranslucent:               false,
+			DisableWindowIcon:                 false,
+			DisableFramelessWindowDecorations: false,
 		},
 		Linux: &linux.Options{
 			Icon:                build.AppIconPNG,
@@ -180,7 +192,20 @@ func (d *Desktop) GetServers() (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"servers": query.Servers(list), "regions": query.Regions(list)}, nil
+	servers := query.Servers(list)
+	query.SortServers(servers, d.app.Cfg.ServersSort, d.app.Cfg.ServersSortDesc || d.app.Cfg.ServersSort == "")
+	return map[string]any{
+		"servers": servers,
+		"regions": query.Regions(list),
+		"sort":    d.app.Cfg.ServersSort,
+		"desc":    d.app.Cfg.ServersSortDesc || d.app.Cfg.ServersSort == "",
+	}, nil
+}
+
+func (d *Desktop) SaveServersSort(column string, desc bool) error {
+	d.app.Cfg.ServersSort = column
+	d.app.Cfg.ServersSortDesc = desc
+	return d.app.SaveConfig(d.app.Cfg)
 }
 
 func (d *Desktop) GetConfig() config.Config {
@@ -196,12 +221,66 @@ func (d *Desktop) SaveConfig(cfg config.Config) error {
 	if cfg.TelemetryPassphrase == "" {
 		cfg.TelemetryPassphrase = d.app.Cfg.TelemetryPassphrase
 	}
+	if cfg.ServersSort == "" {
+		cfg.ServersSort = d.app.Cfg.ServersSort
+		cfg.ServersSortDesc = d.app.Cfg.ServersSortDesc
+	}
 	return d.app.SaveConfig(cfg)
 }
 
 func (d *Desktop) FindInstalls() []find.Install { return find.Search() }
 
 func (d *Desktop) CheckUpdate() (any, error) { return update.Check() }
+
+func (d *Desktop) CopyText(text string) error {
+	return clipboard.CopyText(text)
+}
+
+func (d *Desktop) CopyImagePNG(b64 string) error {
+	raw, err := decodeB64(b64)
+	if err != nil {
+		return err
+	}
+	return clipboard.CopyPNG(raw)
+}
+
+func (d *Desktop) SavePNG(b64, name string) (string, error) {
+	raw, err := decodeB64(b64)
+	if err != nil {
+		return "", err
+	}
+	if d.ctx == nil {
+		return "", fmt.Errorf("window not ready")
+	}
+	if name == "" {
+		name = "citizen-log.png"
+	}
+	path, err := runtime.SaveFileDialog(d.ctx, runtime.SaveDialogOptions{
+		Title:           "Save PNG",
+		DefaultFilename: name,
+		Filters: []runtime.FileFilter{
+			{DisplayName: "PNG image", Pattern: "*.png"},
+		},
+	})
+	if err != nil {
+		return "", err
+	}
+	if path == "" {
+		return "", nil
+	}
+	if err := os.WriteFile(path, raw, 0o644); err != nil {
+		return "", err
+	}
+	return path, nil
+}
+
+func decodeB64(b64 string) ([]byte, error) {
+	b64 = strings.TrimSpace(b64)
+	if i := strings.Index(b64, ","); i >= 0 && strings.Contains(b64[:i], "base64") {
+		b64 = b64[i+1:]
+	}
+	return base64.StdEncoding.DecodeString(b64)
+}
 
 func (d *Desktop) ApplyUpdate() error { return update.Apply() }
 

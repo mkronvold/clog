@@ -17,7 +17,28 @@
 
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); }
-body { display: flex; flex-direction: column; overflow: hidden; }
+body { display: flex; flex-direction: column; overflow: hidden; min-width: 0; }
+
+/* Frameless resize grips. Wails JS edge detection is unreliable on Windows
+   when the custom title bar is a drag region, so these sit above the UI. */
+.win-resize {
+  position: fixed;
+  z-index: 1000;
+  --wails-draggable: no-drag;
+}
+.win-resize.n, .win-resize.s { left: 8px; right: 8px; height: 6px; }
+.win-resize.e, .win-resize.w { top: 8px; bottom: 8px; width: 6px; }
+.win-resize.n { top: 0; cursor: n-resize; }
+.win-resize.s { bottom: 0; cursor: s-resize; }
+.win-resize.e { right: 0; cursor: e-resize; }
+.win-resize.w { left: 0; cursor: w-resize; }
+.win-resize.ne, .win-resize.nw, .win-resize.se, .win-resize.sw { width: 12px; height: 12px; }
+.win-resize.ne { top: 0; right: 0; cursor: ne-resize; }
+.win-resize.nw { top: 0; left: 0; cursor: nw-resize; }
+.win-resize.se { bottom: 0; right: 0; cursor: se-resize; }
+.win-resize.sw { bottom: 0; left: 0; cursor: sw-resize; }
+body.browser .win-resize,
+body.maximised .win-resize { display: none; }
 
 .titlebar {
   height: var(--title);
@@ -29,6 +50,8 @@ body { display: flex; flex-direction: column; overflow: hidden; }
   user-select: none;
   cursor: default;
   flex: 0 0 var(--title);
+  position: relative;
+  z-index: 1;
 }
 .brand { display: flex; align-items: center; gap: 8px; font-weight: 600; letter-spacing: 0.02em; }
 .logo {
@@ -49,8 +72,9 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 .top {
   display: flex; align-items: center; justify-content: space-between;
   padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--bg2);
+  gap: 8px; flex-wrap: wrap;
 }
-nav { display: flex; gap: 6px; }
+nav { display: flex; gap: 6px; flex-wrap: wrap; }
 .nav {
   background: transparent; color: var(--muted); border: 0; padding: 6px 12px;
   border-radius: 6px; cursor: pointer; font-size: 13px;
@@ -62,13 +86,16 @@ nav { display: flex; gap: 6px; }
 }
 .pill.on { background: #16382c; color: var(--accent2); }
 
-main { flex: 1; overflow: auto; padding: 16px; }
+main { flex: 1; overflow: auto; padding: 16px; min-width: 0; }
+.view { min-width: 0; }
 .view.hidden, .hidden { display: none !important; }
 
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
 .card {
   background: var(--bg2); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px;
+  min-width: 0; overflow: hidden;
 }
+.table-wrap { overflow-x: auto; max-width: 100%; }
 .card h3 { margin: 0 0 8px; font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
 .card .big { font-size: 22px; font-weight: 650; }
 .muted { color: var(--muted); }
@@ -93,8 +120,10 @@ main { flex: 1; overflow: auto; padding: 16px; }
 .tag.ok { background: #16382c; color: var(--accent2); }
 
 table { width: 100%; border-collapse: collapse; font-size: 13px; }
-th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); }
+th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 th { color: var(--muted); font-weight: 600; font-size: 11px; text-transform: uppercase; }
+th.sortable { cursor: pointer; user-select: none; }
+th.sortable:hover { color: var(--text); }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
 .profit { color: var(--accent2); }
 .loss { color: var(--bad); }
@@ -108,7 +137,8 @@ th { color: var(--muted); font-weight: 600; font-size: 11px; text-transform: upp
   position: fixed; inset: 0; background: rgba(0,0,0,0.55); display: grid; place-items: center; z-index: 20;
 }
 .modal-card {
-  width: min(640px, 92vw); background: var(--bg2); border: 1px solid var(--line); border-radius: 12px; padding: 16px;
+  width: min(640px, 92vw); max-height: calc(100vh - 48px); overflow: auto;
+  background: var(--bg2); border: 1px solid var(--line); border-radius: 12px; padding: 16px;
 }
 .modal-head { display: flex; justify-content: space-between; align-items: center; }
 .modal-card h2 { margin: 0; font-size: 18px; }
@@ -128,6 +158,31 @@ button.primary { background: #1d4e57; border-color: #2a7a88; }
 .find-results, .browse { margin-top: 8px; max-height: 180px; overflow: auto; }
 .find-results button, .browse button {
   display: block; width: 100%; text-align: left; margin: 4px 0;
+}
+
+.trade-card { position: relative; }
+.card-head {
+  display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;
+}
+.card-head h3 { margin: 0 0 8px; flex: 1; }
+.card-actions { display: flex; gap: 4px; flex: 0 0 auto; }
+.icon-btn {
+  width: 28px; height: 28px; padding: 0; display: grid; place-items: center;
+  background: var(--bg3); color: var(--muted); border: 1px solid var(--line);
+  border-radius: 6px; cursor: pointer;
+}
+.icon-btn:hover { color: var(--text); border-color: var(--accent); }
+.icon-btn svg { width: 14px; height: 14px; display: block; }
+.summary-line { margin-bottom: 8px; }
+.toast {
+  position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%);
+  background: #1d4e57; color: var(--text); border: 1px solid #2a7a88;
+  border-radius: 8px; padding: 8px 14px; z-index: 40; font-size: 13px;
+  display: flex; gap: 10px; align-items: center;
+}
+.toast.hidden { display: none !important; }
+.toast button {
+  background: transparent; color: var(--accent); border: 0; cursor: pointer; padding: 0;
 }
 
 body.browser .native-only { display: none; }

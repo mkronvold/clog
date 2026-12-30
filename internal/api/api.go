@@ -52,10 +52,7 @@ func Handler(a *app.App) http.Handler {
 			http.Error(w, err.Error(), 400)
 			return
 		}
-		by := r.URL.Query().Get("by")
-		if by == "" {
-			by = "session"
-		}
+		by := query.NormalizeBy(r.URL.Query().Get("by"))
 		writeJSON(w, map[string]any{
 			"by":             by,
 			"trades":         query.Trades(list),
@@ -79,10 +76,36 @@ func Handler(a *app.App) http.Handler {
 			http.Error(w, err.Error(), 400)
 			return
 		}
+		servers := query.Servers(list)
+		desc := a.Cfg.ServersSortDesc || a.Cfg.ServersSort == ""
+		query.SortServers(servers, a.Cfg.ServersSort, desc)
 		writeJSON(w, map[string]any{
-			"servers": query.Servers(list),
+			"servers": servers,
 			"regions": query.Regions(list),
+			"sort":    a.Cfg.ServersSort,
+			"desc":    desc,
 		})
+	})
+	mux.HandleFunc("/api/servers/sort", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "POST only", 405)
+			return
+		}
+		var body struct {
+			Sort string `json:"sort"`
+			Desc bool   `json:"desc"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		a.Cfg.ServersSort = body.Sort
+		a.Cfg.ServersSortDesc = body.Desc
+		if err := a.SaveConfig(a.Cfg); err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		writeJSON(w, map[string]any{"ok": true})
 	})
 	mux.HandleFunc("/api/config", func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
