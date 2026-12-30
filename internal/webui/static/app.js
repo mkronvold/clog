@@ -733,9 +733,9 @@ async function renderTrades() {
       renderTrades();
     };
   });
-  $("view-trades").querySelectorAll("th[data-sort]").forEach((th) => {
-    th.onclick = () => {
-      const key = th.dataset.sort;
+  $("view-trades").querySelectorAll("button[data-sort]").forEach((btn) => {
+    btn.onclick = () => {
+      const key = btn.dataset.sort;
       if (tradeSort.key === key) tradeSort = { key, desc: !tradeSort.desc };
       else tradeSort = { key, desc: false };
       saveTradeSort();
@@ -743,11 +743,12 @@ async function renderTrades() {
     };
   });
   $("view-trades").querySelectorAll("[data-group]").forEach((b) => {
-    b.onclick = (e) => {
+    b.onclick = async (e) => {
       e.stopPropagation();
       const card = tradeCards[Number(b.dataset.group)];
       groupDraft = { key: card.key, text: "" };
-      renderTrades();
+      setCollapsed(card.key, false);
+      await renderTrades();
       const input = $("group-expr");
       if (input) input.focus();
     };
@@ -1003,12 +1004,17 @@ function sortMark(key) {
   return tradeSort.desc ? " ▼" : " ▲";
 }
 
+function ariaSort(key) {
+  if (tradeSort.key !== key) return "none";
+  return tradeSort.desc ? "descending" : "ascending";
+}
+
 function commodityTable(list, totals, totalLabel) {
   const cols = [
     ["commodity", "Commodity"], ["buy_scu", "Buy SCU"], ["cost", "Cost"], ["sell_scu", "Sell SCU"],
     ["sale", "Sale"], ["profit", "Profit"], ["margin", "Margin"], ["profit_per_scu", "/SCU"], ["auec_per_hour", "aUEC/h"],
   ];
-  const head = cols.map(([key, label]) => `<th class="${key === "commodity" ? "" : "num"} sortable" data-sort="${key}">${label}${sortMark(key)}</th>`).join("");
+  const head = cols.map(([key, label]) => `<th class="${key === "commodity" ? "" : "num"} sortable" aria-sort="${ariaSort(key)}"><button type="button" class="sort-btn" data-sort="${key}">${label}${sortMark(key)}</button></th>`).join("");
   const rows = (list || []).map((c) => `<tr>
         <td>${escapeHTML(c.commodity)}</td><td class="num">${c.buy_scu}</td><td class="num">${c.cost}</td>
         <td class="num">${c.sell_scu}</td><td class="num">${c.sale}</td><td class="num">${c.profit}</td>

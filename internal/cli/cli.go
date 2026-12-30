@@ -444,20 +444,24 @@ func cmdTrades(a *app.App, opts options) int {
 	pnlDay := query.PnLByDay(list)
 	pnlSess := query.PnLBySession(list)
 	runs := query.TradeRuns(list)
-	if opts.csv {
-		text, err := query.TradesCSV(list, by)
-		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			return ExitError
-		}
-		fmt.Print(text)
-		return ExitOK
-	}
 	if opts.group != "" {
+		if _, err := query.ParseGroupExpr(opts.group); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return ExitUsage
+		}
 		views, err := query.SessionGroupViews(pnlSess, opts.group)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			return ExitUsage
+		}
+		if opts.csv {
+			text, err := query.GroupCSV(views)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				return ExitError
+			}
+			fmt.Print(text)
+			return ExitOK
 		}
 		if opts.json {
 			return writeJSON(map[string]any{
@@ -470,6 +474,15 @@ func cmdTrades(a *app.App, opts options) int {
 			fmt.Printf("%s  %s  matches %d  cost %d  sale %d  profit %d  margin %.1f%%  %.0f aUEC/h\n",
 				view.Day, view.SessionID, g.MatchCount, g.Cost, g.Sale, g.Profit, g.Margin*100, g.AUECPerHour)
 		}
+		return ExitOK
+	}
+	if opts.csv {
+		text, err := query.TradesCSV(list, by)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return ExitError
+		}
+		fmt.Print(text)
 		return ExitOK
 	}
 	if opts.json {

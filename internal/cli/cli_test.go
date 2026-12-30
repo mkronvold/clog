@@ -1,8 +1,11 @@
 package cli
 
 import (
+	"bytes"
+	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -49,4 +52,56 @@ func TestImportAndSessionsJSON(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(cfg, "clog", "clog.db")); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestTradesGroupCSV(t *testing.T) {
+	cfg := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", cfg)
+	t.Setenv("HOME", cfg)
+	logs, err := filepath.Abs(filepath.Join("..", "..", "testdata", "logs"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code := Run([]string{"import", logs}); code != ExitOK {
+		t.Fatalf("import exit %d", code)
+	}
+
+	out, code := captureStdout(t, func() int {
+		return Run([]string{"trades", "--group", "Food", "--csv"})
+	})
+	if code != ExitOK {
+		t.Fatalf("group csv exit %d", code)
+	}
+	if !strings.Contains(out, "Fresh Food") {
+		t.Fatalf("group csv missing Fresh Food:\n%s", out)
+	}
+	if strings.Contains(out, "Bioplastic") || strings.Contains(out, "Medical Supplies") {
+		t.Fatalf("group csv included commodities outside Food:\n%s", out)
+	}
+	if !strings.Contains(out, ",total,") {
+		t.Fatalf("group csv missing subtotal:\n%s", out)
+	}
+
+	if code := Run([]string{"trades", "--group", "Food +", "--csv"}); code != ExitUsage {
+		t.Fatalf("invalid group csv exit %d, want %d", code, ExitUsage)
+	}
+}
+
+func captureStdout(t *testing.T, fn func() int) (string, int) {
+	t.Helper()
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := os.Stdout
+	os.Stdout = w
+	code := fn()
+	_ = w.Close()
+	os.Stdout = old
+	var buf bytes.Buffer
+	if _, err := io.Copy(&buf, r); err != nil {
+		t.Fatal(err)
+	}
+	_ = r.Close()
+	return buf.String(), code
 }
