@@ -36,7 +36,7 @@ The desktop window title is **Citizen Log**. Title bar (right side, left to righ
 Version is injected at build time:
 
 ```bash
-go build -ldflags "-X github.com/mkronvold/clog/internal/version.Version=0.2.1" ...
+go build -ldflags "-X github.com/mkronvold/clog/internal/version.Version=0.2.2" ...
 ```
 
 Untagged local builds report `dev`.
@@ -46,14 +46,14 @@ Untagged local builds report `dev`.
 WebView2 is required at runtime. The Windows icon is embedded from `cmd/clog/rsrc_windows_amd64.syso` (generated from `build/windows/icon.ico`).
 
 ```bat
-go build -tags desktop,production -ldflags "-H windowsgui -X github.com/mkronvold/clog/internal/version.Version=0.2.1" -o clog.exe ./cmd/clog
+go build -tags desktop,production -ldflags "-H windowsgui -X github.com/mkronvold/clog/internal/version.Version=0.2.2" -o clog.exe ./cmd/clog
 ```
 
 ### Linux amd64 GUI
 
 ```bash
 sudo apt-get install gcc libgtk-3-dev libwebkit2gtk-4.1-dev
-CGO_ENABLED=1 go build -tags desktop,production,webkit2_41 -ldflags "-X github.com/mkronvold/clog/internal/version.Version=0.2.1" -o clog ./cmd/clog
+CGO_ENABLED=1 go build -tags desktop,production,webkit2_41 -ldflags "-X github.com/mkronvold/clog/internal/version.Version=0.2.2" -o clog ./cmd/clog
 ```
 
 The Linux window icon comes from `build/appicon.png`. A desktop entry is in `packaging/clog.desktop` with `packaging/clog.png`.
@@ -92,6 +92,7 @@ clog import testdata/logs
 clog sessions --since 7d --json
 clog trades --day 2026-12-29 --by trade --json
 clog trades --day 2026-12-29 --by trade --csv
+clog split --profit 1024243 --op 10% --ways 3 --fee --json
 clog missions --status completed --json
 clog servers --json
 clog servers --sort fps --desc
@@ -127,6 +128,8 @@ Timestamps are RFC3339 with the machine's local offset. Trade and mission rows i
 
 Each session card and trade-run card can copy its commodity table as CSV, or copy a dark-theme PNG of the card for pasting into Discord.
 
+Click the profit amount to open **Split profits**. Unrecorded costs are added to purchases first. The operational share is a percent (`10%`) or a flat amount (`50000`, `50,000`, `50k`) taken off the profit, and the net never goes below 0. With **Account for transfer fee (0.5%)**, one holder keeps a share and sends the other `ways - 1` transfers, paying 0.5% on top of each, so each share is `net / (1 + 1.005 * (ways - 1))`. The per-share amount is floored to a whole aUEC. **Copy per share** copies only the digits. `clog split` uses the same calculation.
+
 The 29 Dec fixture run is 23:08 to 00:22 local (about 74 min) with profit 1,024,243 aUEC, about 830k aUEC/h.
 
 ## Server FPS
@@ -149,7 +152,7 @@ Auto-update is off by default. When enabled, clog checks at most once a day at s
 
 The GUI shows **Offline** when the telemetry port refuses the connection. `clog status --json` keeps the full dial error in `telemetry.error`.
 
-To cut a release, push a tag such as `v0.2.1`. The GitHub Actions workflow builds the Windows GUI exe, Linux GUI, and Linux CLI, then uploads those binaries plus `checksums.txt`.
+To cut a release, push a tag such as `v0.2.2`. The GitHub Actions workflow builds the Windows GUI exe, Linux GUI, and Linux CLI, then uploads those binaries plus `checksums.txt`.
 
 ## Telemetry passphrase
 

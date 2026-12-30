@@ -71,6 +71,22 @@ $("cfg-find").onclick = findInstalls;
 $("cfg-import").onclick = importLogs;
 $("cfg-browse").onclick = browseGame;
 $("cfg-browse-shader").onclick = browseShader;
+$("split-close").onclick = closeSplit;
+$("split").addEventListener("click", (e) => { if (e.target === $("split")) closeSplit(); });
+$("split").addEventListener("close", () => {
+  splitCard = null;
+  if (splitReturnFocus && typeof splitReturnFocus.focus === "function") splitReturnFocus.focus();
+  splitReturnFocus = null;
+});
+$("split").addEventListener("cancel", (e) => {
+  e.preventDefault();
+  closeSplit();
+});
+["split-unrecorded", "split-op", "split-ways", "split-fee"].forEach((id) => {
+  $(id).addEventListener("input", () => { saveSplitPrefs(); renderSplit(); });
+  $(id).addEventListener("change", () => { saveSplitPrefs(); renderSplit(); });
+});
+$("split-copy").onclick = copyPerShare;
 $("cfg-check-update").onclick = checkUpdate;
 $("cfg-update-now").onclick = installUpdate;
 
@@ -334,7 +350,7 @@ async function renderTrades() {
       });
       return `<div class="card trade-card" style="margin-bottom:12px">
         <div class="card-head">
-          <h3>${g.day} · ${escapeHTML(g.session_id || "")} · profit <span class="${g.profit>=0?"profit":"loss"}">${auec(g.profit)}</span></h3>
+          <h3>${g.day} · ${escapeHTML(g.session_id || "")} · profit <button type="button" class="profit-open ${g.profit>=0?"profit":"loss"}" data-split="${idx}">${auec(g.profit)}</button></h3>
           ${cardActions(idx)}
         </div>
         <div class="muted summary-line">${escapeHTML(localStamp(g.started_at))} → ${escapeHTML(localStamp(g.ended_at))}${locLabel(g.locations) ? " · " + escapeHTML(locLabel(g.locations)) : ""}</div>
@@ -360,7 +376,7 @@ async function renderTrades() {
       });
       return `<div class="card trade-card" style="margin-bottom:12px">
         <div class="card-head">
-          <h3>${localStamp(g.started_at)} → ${localStamp(g.ended_at)} · profit <span class="${g.profit>=0?"profit":"loss"}">${auec(g.profit)}</span></h3>
+          <h3>${localStamp(g.started_at)} → ${localStamp(g.ended_at)} · profit <button type="button" class="profit-open ${g.profit>=0?"profit":"loss"}" data-split="${idx}">${auec(g.profit)}</button></h3>
           ${cardActions(idx)}
         </div>
         <div class="muted summary-line">${locLabel(g.locations) ? escapeHTML(locLabel(g.locations)) + " · " : ""}span ${fmtDur(g.duration_sec)} · cost ${g.cost} · sale ${g.sale} · margin ${((g.margin||0)*100).toFixed(1)}% · ${rateLabel(g.auec_per_hour)}</div>
@@ -385,6 +401,189 @@ async function renderTrades() {
   $("view-trades").querySelectorAll("[data-copy]").forEach((b) => {
     b.onclick = () => copyCard(Number(b.dataset.idx), b.dataset.copy);
   });
+  $("view-trades").querySelectorAll("[data-split]").forEach((b) => {
+    b.onclick = () => openSplit(Number(b.dataset.split), b);
+  });
+}
+
+function rat(n, d = 1n) {
+  n = BigInt(n); d = BigInt(d);
+  if (d < 0n) { n = -n; d = -d; }
+  const g = gcd(n < 0n ? -n : n, d);
+  return { n: n / g, d: d / g };
+}
+function gcd(a, b) { while (b) { const t = a % b; a = b; b = t; } return a || 1n; }
+function ratAdd(a, b) { return rat(a.n * b.d + b.n * a.d, a.d * b.d); }
+function ratSub(a, b) { return rat(a.n * b.d - b.n * a.d, a.d * b.d); }
+function ratMul(a, b) { return rat(a.n * b.n, a.d * b.d); }
+function ratDiv(a, b) { return rat(a.n * b.d, a.d * b.n); }
+function ratFloor(a) {
+  if (a.n <= 0n) return 0;
+  return Number(a.n / a.d);
+}
+function parseDecimalRat(raw) {
+  const s = String(raw || "").trim();
+  if (!/^[-+]?\d+(\.\d+)?$/.test(s)) throw new Error("Invalid number");
+  const neg = s.startsWith("-");
+  const body = s.replace(/^[-+]/, "");
+  const [whole, frac = ""] = body.split(".");
+  const n = BigInt(whole + frac) * (neg ? -1n : 1n);
+  const d = 10n ** BigInt(frac.length);
+  return rat(n, d);
+}
+
+function parseOpJS(raw) {
+  let s = String(raw || "").trim().replace(/,/g, "").replace(/ /g, "");
+  if (!s) return { percent: false, value: rat(0) };
+  if (s.endsWith("%")) {
+    const n = parseDecimalRat(s.slice(0, -1));
+    if (n.n < 0n) throw new Error("Invalid operational share");
+    return { percent: true, value: n };
+  }
+  let mult = 1n;
+  if (/k$/i.test(s)) { mult = 1000n; s = s.slice(0, -1); }
+  const n = parseDecimalRat(s);
+  if (n.n < 0n) throw new Error("Invalid operational share");
+  return { percent: false, value: ratMul(n, rat(mult)) };
+}
+
+function parseUnrecorded(raw) {
+  const s = String(raw ?? "").trim();
+  if (!s) return 0;
+  if (s.includes("%")) throw new Error("Unrecorded costs must be an aUEC amount, not a percent");
+  try {
+    const parsed = parseOpJS(s);
+    return ratFloor(parsed.value);
+  } catch (_) {
+    throw new Error("Invalid unrecorded costs");
+  }
+}
+
+function computeSplit(input) {
+  const waysNum = Number(input.ways);
+  if (!Number.isInteger(waysNum) || waysNum < 1) throw new Error("Split ways must be an integer of at least 1");
+  const ways = waysNum;
+  const unrecorded = parseUnrecorded(input.unrecorded);
+  const purchases = Number(input.purchases) || 0;
+  const sales = Number(input.sales) || 0;
+  const adjusted = purchases + unrecorded;
+  const profit = sales - adjusted;
+  const op = parseOpJS(input.op);
+  let opAmount = op.percent ? ratDiv(ratMul(rat(profit), op.value), rat(100)) : op.value;
+  if (opAmount.n < 0n) opAmount = rat(0);
+  let net = ratSub(rat(profit), opAmount);
+  if (net.n < 0n) net = rat(0);
+  const out = {
+    adjusted, profit, opAmount: ratFloor(opAmount), net: ratFloor(net), ways,
+    fee: !!input.fee, perShare: 0, feePer: 0, totalFee: 0, note: "",
+  };
+  if (profit <= 0 || net.n <= 0n) {
+    out.note = "No profit to split.";
+    return out;
+  }
+  let share = ratDiv(net, rat(ways));
+  if (input.fee && ways > 1) {
+    const denom = 200 + 201 * (ways - 1);
+    share = ratDiv(ratMul(net, rat(200)), rat(denom));
+    const fee = ratDiv(share, rat(200));
+    out.feePer = ratFloor(fee);
+    out.totalFee = ratFloor(ratMul(fee, rat(ways - 1)));
+  }
+  out.perShare = ratFloor(share);
+  return out;
+}
+
+function splitPrefs() {
+  return {
+    ways: localStorage.getItem("clog.split.ways") || "1",
+    op: localStorage.getItem("clog.split.op") || "",
+    fee: localStorage.getItem("clog.split.fee") === "1",
+  };
+}
+
+function saveSplitPrefs() {
+  localStorage.setItem("clog.split.ways", $("split-ways").value || "1");
+  localStorage.setItem("clog.split.op", $("split-op").value || "");
+  localStorage.setItem("clog.split.fee", $("split-fee").checked ? "1" : "0");
+}
+
+let splitCard = null;
+let splitReturnFocus = null;
+
+function openSplit(idx, opener) {
+  const card = tradeCards[idx];
+  if (!card) return;
+  splitCard = card;
+  splitReturnFocus = opener || document.activeElement;
+  const prefs = splitPrefs();
+  $("split-source").textContent = `${card.title} · purchases ${card.cost} · sales ${card.sale} · profit ${card.profit}`;
+  $("split-unrecorded").value = "0";
+  $("split-op").value = prefs.op;
+  $("split-ways").value = prefs.ways;
+  $("split-fee").checked = prefs.fee;
+  const dialog = $("split");
+  if (!dialog.open) dialog.showModal();
+  renderSplit();
+  $("split-unrecorded").focus();
+}
+
+function closeSplit() {
+  const dialog = $("split");
+  if (dialog.open) dialog.close();
+  splitCard = null;
+  if (splitReturnFocus && typeof splitReturnFocus.focus === "function") splitReturnFocus.focus();
+  splitReturnFocus = null;
+}
+
+function renderSplit() {
+  if (!splitCard) return;
+  let res;
+  try {
+    res = computeSplit({
+      purchases: splitCard.cost,
+      sales: splitCard.sale,
+      unrecorded: $("split-unrecorded").value,
+      op: $("split-op").value,
+      ways: $("split-ways").value,
+      fee: $("split-fee").checked,
+    });
+  } catch (err) {
+    $("split-breakdown").innerHTML = "";
+    $("split-share").textContent = "—";
+    $("split-note").textContent = err.message || String(err);
+    $("split-note").classList.add("error");
+    $("split-copy").dataset.amount = "";
+    $("split-copy").disabled = true;
+    return;
+  }
+  $("split-note").classList.remove("error");
+  $("split-copy").disabled = false;
+  const rows = [
+    ["Adjusted purchases", res.adjusted],
+    ["Profit", res.profit],
+    ["Operational share", res.opAmount],
+    ["Net", res.net],
+  ];
+  if (res.fee && res.ways > 1) {
+    rows.push(["Fee per transfer", res.feePer], ["Total fee", res.totalFee]);
+  }
+  $("split-breakdown").innerHTML = rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${Number(v).toLocaleString()} aUEC</dd></div>`).join("");
+  $("split-share").textContent = res.perShare.toLocaleString() + " aUEC";
+  $("split-note").textContent = res.note || "Per share, floored to a whole aUEC.";
+  $("split-copy").dataset.amount = String(res.perShare);
+}
+
+async function copyPerShare() {
+  if ($("split-copy").disabled) return;
+  const amount = $("split-copy").dataset.amount;
+  if (amount === "" || amount == null) return;
+  try {
+    await copyText(amount);
+    toast("Copied");
+    closeSplit();
+  } catch (err) {
+    $("split-note").textContent = err.message || String(err);
+  }
 }
 
 function commodityTable(list, totals) {

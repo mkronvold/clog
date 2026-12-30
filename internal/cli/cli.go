@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strconv"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/mkronvold/clog/internal/config"
 	"github.com/mkronvold/clog/internal/parser"
 	"github.com/mkronvold/clog/internal/query"
+	"github.com/mkronvold/clog/internal/split"
 	"github.com/mkronvold/clog/internal/update"
 	"github.com/mkronvold/clog/internal/version"
 )
@@ -41,6 +43,14 @@ type options struct {
 	csv        bool
 	sort       string
 	desc       bool
+	profit     string
+	purchases  string
+	sales      string
+	unrecorded string
+	op         string
+	ways       string
+	fee        bool
+	trade      string
 }
 
 func Run(args []string) int {
@@ -102,6 +112,8 @@ func Run(args []string) int {
 		return cmdSessions(a, opts)
 	case "trades":
 		return cmdTrades(a, opts)
+	case "split":
+		return cmdSplit(a, opts)
 	case "missions":
 		return cmdMissions(a, opts)
 	case "servers":
@@ -225,6 +237,29 @@ func parseCmd(opts options, args []string) (options, []string, error) {
 			opts.session = strings.TrimPrefix(a, "--session=")
 		case a == "--csv":
 			opts.csv = true
+		case a == "--fee":
+			opts.fee = true
+		case a == "--profit" || a == "--purchases" || a == "--sales" || a == "--unrecorded" || a == "--op" || a == "--ways" || a == "--trade":
+			v, err := need()
+			if err != nil {
+				return opts, nil, err
+			}
+			switch a {
+			case "--profit":
+				opts.profit = v
+			case "--purchases":
+				opts.purchases = v
+			case "--sales":
+				opts.sales = v
+			case "--unrecorded":
+				opts.unrecorded = v
+			case "--op":
+				opts.op = v
+			case "--ways":
+				opts.ways = v
+			case "--trade":
+				opts.trade = v
+			}
 		case a == "--desc":
 			opts.desc = true
 		case a == "--sort":
@@ -266,6 +301,9 @@ Usage:
   clog gui                     Open the native desktop window
   clog sessions [--since 7d] [--day YYYY-MM-DD] [--json]
   clog trades [--day YYYY-MM-DD] [--session ID] [--by session|trade] [--json] [--csv]
+  clog split --profit N [--unrecorded N] [--op 10%|N] [--ways N] [--fee] [--json]
+  clog split --session ID [--unrecorded N] [--op 10%|N] [--ways N] [--fee] [--json]
+  clog split --trade N [--unrecorded N] [--op 10%|N] [--ways N] [--fee] [--json]
   clog missions [--status completed|abandoned|failed|accepted|deactivated|withdrawn] [--json]
   clog servers [--json] [--sort shard|name|region|joins|time|last|fps|frame|overruns|source] [--desc]
   clog status [--json]
@@ -447,6 +485,101 @@ func cmdTrades(a *app.App, opts options) int {
 		fmt.Printf("  %s  cost %d  sale %d  profit %d  %.0f aUEC/h\n", g.Day, g.Cost, g.Sale, g.Profit, g.AUECPerHour)
 	}
 	return ExitOK
+}
+
+func cmdSplit(a *app.App, opts options) int {
+	purchases, sales, err := splitInputs(a, opts)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return ExitError
+	}
+	unrecorded, err := parseAmount(opts.unrecorded)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return ExitUsage
+	}
+	ways := 1
+	if opts.ways != "" {
+		n, err := strconv.Atoi(opts.ways)
+		if err != nil || n < 1 {
+			fmt.Fprintln(os.Stderr, "--ways must be an integer >= 1")
+			return ExitUsage
+		}
+		ways = n
+	}
+	res, err := split.Compute(split.Input{
+		Purchases: purchases, Sales: sales, Unrecorded: unrecorded,
+		Op: opts.op, Ways: ways, Fee: opts.fee,
+	})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return ExitUsage
+	}
+	if opts.json {
+		return writeJSON(res)
+	}
+	fmt.Printf("purchases: %d\n", res.AdjustedCost)
+	fmt.Printf("profit: %d\n", res.Profit)
+	fmt.Printf("operational: %d\n", res.OpAmount)
+	fmt.Printf("net: %d\n", res.Net)
+	if res.FeeEnabled {
+		fmt.Printf("fee_per_transfer: %d\n", res.FeePerXfer)
+		fmt.Printf("total_fee: %d\n", res.TotalFee)
+	}
+	fmt.Printf("per_share: %d\n", res.PerShare)
+	if res.Note != "" {
+		fmt.Println(res.Note)
+	}
+	return ExitOK
+}
+
+func splitInputs(a *app.App, opts options) (int64, int64, error) {
+	if opts.session != "" || opts.trade != "" {
+		list, err := a.Sessions(opts.since, opts.day, opts.channel)
+		if err != nil {
+			return 0, 0, err
+		}
+		if opts.session != "" {
+			for _, g := range query.PnLBySession(list) {
+				if g.SessionID == opts.session {
+					return g.Cost, g.Sale, nil
+				}
+			}
+			return 0, 0, fmt.Errorf("session %s not found", opts.session)
+		}
+		n, err := strconv.Atoi(opts.trade)
+		runs := query.TradeRuns(list)
+		if err != nil || n < 1 || n > len(runs) {
+			return 0, 0, fmt.Errorf("--trade must be a 1-based trade run index")
+		}
+		return runs[n-1].Cost, runs[n-1].Sale, nil
+	}
+	if opts.purchases != "" || opts.sales != "" {
+		p, err := parseAmount(opts.purchases)
+		if err != nil {
+			return 0, 0, err
+		}
+		s, err := parseAmount(opts.sales)
+		if err != nil {
+			return 0, 0, err
+		}
+		return p, s, nil
+	}
+	if opts.profit == "" {
+		return 0, 0, fmt.Errorf("split needs --profit, --purchases and --sales, --session, or --trade")
+	}
+	profit, err := parseAmount(opts.profit)
+	if err != nil {
+		return 0, 0, err
+	}
+	return 0, profit, nil
+}
+
+func parseAmount(raw string) (int64, error) {
+	if strings.TrimSpace(raw) == "" {
+		return 0, nil
+	}
+	return split.ParseAmount(raw)
 }
 
 func cmdMissions(a *app.App, opts options) int {

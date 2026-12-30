@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.2
+
+- Click a profit amount on the Trades tab to split it: unrecorded costs, an operational share, equal ways, and an optional 0.5% transfer fee. **Copy per share** copies the whole-aUEC amount. `clog split` does the same math for bots.
+
 ## 0.2.1
 
 - Show **Offline** on the Overview telemetry card when the game telemetry port refuses the connection. The full gRPC error stays in logs and in `clog status --json` as `telemetry.error`.
