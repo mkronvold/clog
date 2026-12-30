@@ -64,6 +64,42 @@ func writeCSVGroup(w *csv.Writer, kind, label, start, end string, dur int64, loc
 	})
 }
 
+// GroupCSV writes the commodities matched by one group expression, plus a
+// subtotal row, for each session.
+func GroupCSV(views []SessionGroups) (string, error) {
+	var b strings.Builder
+	w := csv.NewWriter(&b)
+	header := []string{
+		"session_id", "day", "group", "commodity", "buy_scu", "cost", "sell_scu",
+		"sale", "profit", "margin", "profit_per_scu", "auec_per_hour",
+	}
+	if err := w.Write(header); err != nil {
+		return "", err
+	}
+	for _, view := range views {
+		g := view.Group
+		for _, c := range g.Commodities {
+			if err := w.Write([]string{
+				view.SessionID, view.Day, view.Expr, c.Commodity, plainFloat(c.BuySCU),
+				strconv.FormatInt(c.Cost, 10), plainFloat(c.SellSCU), strconv.FormatInt(c.Sale, 10),
+				strconv.FormatInt(c.Profit, 10), plainFloat(c.Margin), plainFloat(c.ProfitPerSCU),
+				plainFloat(c.AUECPerHour),
+			}); err != nil {
+				return "", err
+			}
+		}
+		if err := w.Write([]string{
+			view.SessionID, view.Day, view.Expr, "total", plainFloat(g.BuySCU),
+			strconv.FormatInt(g.Cost, 10), plainFloat(g.SellSCU), strconv.FormatInt(g.Sale, 10),
+			strconv.FormatInt(g.Profit, 10), plainFloat(g.Margin), "", plainFloat(g.AUECPerHour),
+		}); err != nil {
+			return "", err
+		}
+	}
+	w.Flush()
+	return b.String(), w.Error()
+}
+
 func plainFloat(v float64) string {
 	return strconv.FormatFloat(v, 'f', -1, 64)
 }
