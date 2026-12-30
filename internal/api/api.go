@@ -176,6 +176,9 @@ func Handler(a *app.App) http.Handler {
 		running, prog := a.ImportStatus()
 		writeJSON(w, map[string]any{"running": running, "progress": prog})
 	})
+	mux.HandleFunc("/api/version", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, map[string]string{"version": update.Current()})
+	})
 	mux.HandleFunc("/api/update/check", func(w http.ResponseWriter, r *http.Request) {
 		res, err := update.Check()
 		if err != nil {
@@ -183,6 +186,17 @@ func Handler(a *app.App) http.Handler {
 			return
 		}
 		writeJSON(w, res)
+	})
+	mux.HandleFunc("/api/update/apply", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "POST only", 405)
+			return
+		}
+		if err := update.Apply(); err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		writeJSON(w, map[string]any{"ok": true})
 	})
 	mux.HandleFunc("/api/passphrase", func(w http.ResponseWriter, r *http.Request) {
 		found := a.PassphraseStatus()

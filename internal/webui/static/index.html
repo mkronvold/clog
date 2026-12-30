@@ -55,6 +55,7 @@
     <div class="modal-card">
       <div class="modal-head">
         <h2>Settings</h2>
+        <span id="cfg-version" class="muted"></span>
         <button id="settings-close" class="tb-btn">✕</button>
       </div>
       <label>Game folder (channel)
@@ -85,12 +86,13 @@
         <input id="cfg-pass" type="password" autocomplete="off" placeholder="from Options → Comms → Game Telemetry Passphrase" />
         <span id="cfg-pass-src" class="hint"></span>
       </label>
-      <label class="row">
+      <label class="setting-toggle">
+        <span>Auto-update (off by default; checks GitHub Releases at most once a day)</span>
         <input id="cfg-autoupdate" type="checkbox" />
-        Auto-update (off by default; checks GitHub Releases at most once a day)
       </label>
-      <div class="row">
+      <div class="row update-row">
         <button id="cfg-check-update">Check for updates</button>
+        <button id="cfg-update-now" class="primary hidden">Update now</button>
         <span id="cfg-update-msg" class="hint"></span>
       </div>
       <label>Telemetry address

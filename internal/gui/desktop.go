@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
 	"strings"
 	"time"
 
@@ -282,7 +283,31 @@ func decodeB64(b64 string) ([]byte, error) {
 	return base64.StdEncoding.DecodeString(b64)
 }
 
-func (d *Desktop) ApplyUpdate() error { return update.Apply() }
+func (d *Desktop) AppVersion() map[string]string {
+	return map[string]string{"version": update.Current()}
+}
+
+func (d *Desktop) ApplyUpdate() error {
+	if err := update.Apply(); err != nil {
+		return err
+	}
+	// Windows Apply replaces the exe, starts the new binary, and exits.
+	// Other platforms replace the file and need an explicit restart.
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	cmd := exec.Command(exe, os.Args[1:]...)
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	if d.ctx != nil {
+		runtime.Quit(d.ctx)
+	}
+	return nil
+}
 
 func (d *Desktop) PassphraseStatus() any {
 	found := d.app.PassphraseStatus()
