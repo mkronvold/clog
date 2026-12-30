@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -27,6 +28,13 @@ var (
 
 func requestRestart() {
 	restartOnce.Do(func() { close(restartCh) })
+}
+
+func osArgs() []string {
+	if len(os.Args) > 1 {
+		return os.Args[1:]
+	}
+	return nil
 }
 
 func ListenAndServe(addr string, a *app.App) error {

@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"os/exec"
 	"strings"
 	"time"
 
@@ -291,22 +290,7 @@ func (d *Desktop) ApplyUpdate() error {
 	if err := update.Apply(); err != nil {
 		return err
 	}
-	// Windows Apply replaces the exe, starts the new binary, and exits.
-	// Other platforms replace the file and need an explicit restart.
-	exe, err := os.Executable()
-	if err != nil {
-		return err
-	}
-	cmd := exec.Command(exe, os.Args[1:]...)
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-	if err := cmd.Start(); err != nil {
-		return err
-	}
-	if d.ctx != nil {
-		runtime.Quit(d.ctx)
-	}
-	return nil
+	return update.Restart(os.Args[1:])
 }
 
 func (d *Desktop) PassphraseStatus() any {
