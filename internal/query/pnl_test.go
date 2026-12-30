@@ -61,6 +61,20 @@ func TestServerJSONUsesShortRegion(t *testing.T) {
 	}
 }
 
+func TestLocationsKeepVisitOrder(t *testing.T) {
+	later := time.Date(2026, 12, 30, 6, 0, 0, 0, time.UTC)
+	earlier := later.Add(-time.Hour)
+	got := uniqueLocations([]parser.Trade{
+		{At: later, Location: "Admin"},
+		{At: earlier, Location: "Rayari"},
+		{At: later.Add(time.Minute), Location: "Rayari"},
+		{At: later.Add(2 * time.Minute), Location: "Admin"},
+	})
+	if len(got) != 2 || got[0] != "Rayari" || got[1] != "Admin" {
+		t.Fatalf("locations %v", got)
+	}
+}
+
 func TestNormalizeByAliases(t *testing.T) {
 	if NormalizeBy("session-hour") != "session" || NormalizeBy("trade-hour") != "trade" {
 		t.Fatal("aliases should collapse to session/trade")

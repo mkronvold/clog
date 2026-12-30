@@ -463,9 +463,11 @@ func PnLView(sessions []parser.Session, by string) any {
 }
 
 func uniqueLocations(trades []parser.Trade) []string {
+	ordered := append([]parser.Trade(nil), trades...)
+	sort.SliceStable(ordered, func(i, j int) bool { return ordered[i].At.Before(ordered[j].At) })
 	seen := map[string]bool{}
 	var out []string
-	for _, t := range trades {
+	for _, t := range ordered {
 		loc := t.Location
 		if loc == "" {
 			continue

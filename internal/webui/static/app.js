@@ -317,8 +317,26 @@ function cardActions(idx) {
 }
 
 function locLabel(list) {
-  const locs = (list || []).filter(Boolean);
+  const locs = uniqueLocs(list);
   return locs.length ? locs.join(" · ") : "";
+}
+
+function uniqueLocs(list) {
+  const seen = new Set();
+  const out = [];
+  for (const loc of list || []) {
+    const name = String(loc || "").trim();
+    if (!name || seen.has(name)) continue;
+    seen.add(name);
+    out.push(name);
+  }
+  return out;
+}
+
+function locationPills(list) {
+  const locs = uniqueLocs(list);
+  if (!locs.length) return "";
+  return `<div class="loc-pills">${locs.map((loc) => `<span class="loc-pill">${escapeHTML(loc)}</span>`).join("")}</div>`;
 }
 
 function rateLabel(n) {
@@ -353,7 +371,8 @@ async function renderTrades() {
           <h3>${g.day} · ${escapeHTML(g.session_id || "")} · profit <button type="button" class="profit-open ${g.profit>=0?"profit":"loss"}" data-split="${idx}">${auec(g.profit)}</button></h3>
           ${cardActions(idx)}
         </div>
-        <div class="muted summary-line">${escapeHTML(localStamp(g.started_at))} → ${escapeHTML(localStamp(g.ended_at))}${locLabel(g.locations) ? " · " + escapeHTML(locLabel(g.locations)) : ""}</div>
+        <div class="muted summary-line">${escapeHTML(localStamp(g.started_at))} → ${escapeHTML(localStamp(g.ended_at))}</div>
+        ${locationPills(g.locations)}
         <div class="muted summary-line">duration ${fmtDur(g.duration_sec)} · cost ${g.cost} · sale ${g.sale} · margin ${((g.margin||0)*100).toFixed(1)}% · ${rateLabel(g.auec_per_hour)}</div>
         ${commodityTable(g.commodities, g)}
       </div>`;
@@ -379,7 +398,8 @@ async function renderTrades() {
           <h3>${localStamp(g.started_at)} → ${localStamp(g.ended_at)} · profit <button type="button" class="profit-open ${g.profit>=0?"profit":"loss"}" data-split="${idx}">${auec(g.profit)}</button></h3>
           ${cardActions(idx)}
         </div>
-        <div class="muted summary-line">${locLabel(g.locations) ? escapeHTML(locLabel(g.locations)) + " · " : ""}span ${fmtDur(g.duration_sec)} · cost ${g.cost} · sale ${g.sale} · margin ${((g.margin||0)*100).toFixed(1)}% · ${rateLabel(g.auec_per_hour)}</div>
+        ${locationPills(g.locations)}
+        <div class="muted summary-line">span ${fmtDur(g.duration_sec)} · cost ${g.cost} · sale ${g.sale} · margin ${((g.margin||0)*100).toFixed(1)}% · ${rateLabel(g.auec_per_hour)}</div>
         ${commodityTable(g.commodities, g)}
       </div>`;
     }).join("");
@@ -498,6 +518,7 @@ function splitPrefs() {
     ways: localStorage.getItem("clog.split.ways") || "1",
     op: localStorage.getItem("clog.split.op") || "",
     fee: localStorage.getItem("clog.split.fee") === "1",
+    unrecorded: localStorage.getItem("clog.split.unrecorded") || "0",
   };
 }
 
@@ -505,6 +526,7 @@ function saveSplitPrefs() {
   localStorage.setItem("clog.split.ways", $("split-ways").value || "1");
   localStorage.setItem("clog.split.op", $("split-op").value || "");
   localStorage.setItem("clog.split.fee", $("split-fee").checked ? "1" : "0");
+  localStorage.setItem("clog.split.unrecorded", $("split-unrecorded").value || "0");
 }
 
 let splitCard = null;
@@ -517,7 +539,7 @@ function openSplit(idx, opener) {
   splitReturnFocus = opener || document.activeElement;
   const prefs = splitPrefs();
   $("split-source").textContent = `${card.title} · purchases ${card.cost} · sales ${card.sale} · profit ${card.profit}`;
-  $("split-unrecorded").value = "0";
+  $("split-unrecorded").value = prefs.unrecorded;
   $("split-op").value = prefs.op;
   $("split-ways").value = prefs.ways;
   $("split-fee").checked = prefs.fee;
@@ -558,7 +580,10 @@ function renderSplit() {
   }
   $("split-note").classList.remove("error");
   $("split-copy").disabled = false;
+  const unrecorded = parseUnrecorded($("split-unrecorded").value);
   const rows = [
+    ["Purchases", splitCard.cost],
+    ["Unrecorded costs", unrecorded ? -unrecorded : 0],
     ["Adjusted purchases", res.adjusted],
     ["Profit", res.profit],
     ["Operational share", res.opAmount],
@@ -567,9 +592,13 @@ function renderSplit() {
   if (res.fee && res.ways > 1) {
     rows.push(["Fee per transfer", res.feePer], ["Total fee", res.totalFee]);
   }
-  $("split-breakdown").innerHTML = rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${Number(v).toLocaleString()} aUEC</dd></div>`).join("");
-  $("split-share").textContent = res.perShare.toLocaleString() + " aUEC";
-  $("split-note").textContent = res.note || "Per share, floored to a whole aUEC.";
+  $("split-breakdown").innerHTML = rows.map(([k, v]) => {
+    const n = Number(v);
+    const shown = n < 0 ? "-" + Math.abs(n).toLocaleString() : n.toLocaleString();
+    return `<div><dt>${k}</dt><dd>${shown} aUEC</dd></div>`;
+  }).join("");
+  $("split-share").textContent = res.perShare.toLocaleString() + " aUEC per share";
+  $("split-note").textContent = res.note || "";
   $("split-copy").dataset.amount = String(res.perShare);
 }
 
@@ -720,7 +749,9 @@ async function renderCardPNG(card) {
   const width = 920;
   const rowH = 26;
   const commodities = card.commodities || [];
-  const height = pad + 28 + 22 + 22 + 18 + 28 + (commodities.length + 1) * rowH + 36 + pad;
+  const pillLocs = uniqueLocs(card.locations);
+  const pillRows = pillLocs.length ? Math.max(1, Math.ceil(pillLocs.length / 3)) : 0;
+  const height = pad + 28 + 22 + 22 + pillRows * 24 + 18 + 28 + (commodities.length + 1) * rowH + 36 + pad;
   const canvas = document.createElement("canvas");
   canvas.width = width * scale;
   canvas.height = height * scale;
@@ -743,10 +774,25 @@ async function renderCardPNG(card) {
   ctx.font = "13px Segoe UI, sans-serif";
   ctx.fillText(card.range, pad, y);
   y += 20;
-  const locs = locLabel(card.locations);
-  if (locs) {
-    ctx.fillText(locs, pad, y);
-    y += 20;
+  if (pillLocs.length) {
+    let x = pad;
+    ctx.font = "12px Segoe UI, sans-serif";
+    for (const loc of pillLocs) {
+      const w = Math.ceil(ctx.measureText(loc).width) + 16;
+      if (x + w > width - pad) {
+        x = pad;
+        y += 24;
+      }
+      ctx.fillStyle = "#1d2833";
+      roundRect(ctx, x, y - 14, w, 20, 10);
+      ctx.fill();
+      ctx.strokeStyle = "#2a3340";
+      ctx.stroke();
+      ctx.fillStyle = "#e6edf5";
+      ctx.fillText(loc, x + 8, y);
+      x += w + 6;
+    }
+    y += 22;
   }
   ctx.fillStyle = "#e6edf5";
   const summary = `duration ${fmtDur(card.duration_sec)}   cost ${card.cost}   sales ${card.sale}   profit ${card.profit}   margin ${((card.margin || 0) * 100).toFixed(1)}%   ${Math.round(card.auec_per_hour || 0)} aUEC/h`;

@@ -165,6 +165,11 @@ dialog.split-dialog:not([open]) { display: none; }
 .modal-card select option { background: var(--bg2); color: var(--text); }
 .row { display: flex; gap: 8px; align-items: center; }
 .row.end { justify-content: flex-end; margin-top: 12px; }
+.loc-pills { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 8px; }
+.loc-pill {
+  font-size: 11px; color: var(--text); background: #1d2833; border: 1px solid var(--line);
+  border-radius: 999px; padding: 2px 8px;
+}
 button.profit-open {
   background: none; border: 0; padding: 0; font: inherit; color: inherit;
 }
