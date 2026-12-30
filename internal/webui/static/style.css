@@ -81,11 +81,15 @@ nav { display: flex; gap: 6px; flex-wrap: wrap; }
   border-radius: 6px; cursor: pointer; font-size: 13px;
 }
 .nav.active, .nav:hover { background: var(--bg3); color: var(--text); }
+.top-status { display: flex; align-items: center; gap: 6px; }
 .pill {
   font-size: 12px; padding: 4px 10px; border-radius: 999px;
   background: #24303a; color: var(--muted);
+  border: 0; line-height: 1.2;
 }
 .pill.on { background: #16382c; color: var(--accent2); }
+button.refresh-pill { cursor: pointer; font-family: inherit; }
+button.refresh-pill:hover { color: var(--text); background: #2c3a48; }
 
 main { flex: 1; overflow: auto; padding: 16px; min-width: 0; }
 .view { min-width: 0; }
@@ -236,6 +240,18 @@ th.sortable:hover { color: var(--text); }
   display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;
 }
 .card-head h3 { margin: 0 0 8px; flex: 1; }
+.card-line {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
+  flex: 1; min-width: 0;
+  font-family: "Segoe UI", "Noto Sans", sans-serif;
+  font-size: 12px; font-weight: 600; color: var(--muted);
+  text-transform: uppercase; letter-spacing: 0.06em;
+}
+.card-summary { margin: 0 0 8px; }
+.card-range { min-width: 0; }
+.card-profit { display: inline-flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+.profit-label { color: var(--muted); font: inherit; letter-spacing: inherit; text-transform: uppercase; }
+.trade-card .card-head { gap: 18px; }
 .card-actions { display: flex; gap: 4px; flex: 0 0 auto; }
 .icon-btn {
   width: 28px; height: 28px; padding: 0; display: grid; place-items: center;

@@ -285,6 +285,10 @@ document.querySelectorAll(".nav").forEach((btn) => {
 $("btn-settings").onclick = openSettings;
 $("settings-close").onclick = () => $("settings").classList.add("hidden");
 $("cfg-save").onclick = saveSettings;
+$("btn-refresh").onclick = async () => {
+  await api.refreshSizes();
+  await refresh();
+};
 $("cfg-scale").oninput = () => applyUIScale($("cfg-scale").value, true);
 $("cfg-scale-num").onchange = () => applyUIScale($("cfg-scale-num").value, true);
 $("cfg-scale-reset").onclick = () => applyUIScale(100, true);
@@ -387,19 +391,38 @@ function localDate(iso) {
   const pad = (n) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
-function localTime(iso) {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  const pad = (n) => String(n).padStart(2, "0");
-  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+let timePrefs = { hour12: false, seconds: true };
+
+function applyTimePrefs(cfg) {
+  timePrefs.hour12 = !!(cfg && cfg.time_format === "12h");
+  timePrefs.seconds = !cfg || cfg.show_seconds !== false;
 }
-function localStamp(iso) {
+
+function formatStamp(iso) {
   if (!iso) return "";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return String(iso).replace("T", " ").slice(0, 19);
   const pad = (n) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  const date = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  let hour = d.getHours();
+  let suffix = "";
+  if (timePrefs.hour12) {
+    suffix = hour >= 12 ? " PM" : " AM";
+    hour = hour % 12;
+    if (hour === 0) hour = 12;
+  } else {
+    hour = pad(hour);
+  }
+  let clock = `${hour}:${pad(d.getMinutes())}`;
+  if (timePrefs.seconds) clock += `:${pad(d.getSeconds())}`;
+  return `${date} ${clock}${suffix}`;
+}
+function localTime(iso) {
+  const stamp = formatStamp(iso);
+  return stamp.length > 11 ? stamp.slice(11) : stamp;
+}
+function localStamp(iso) {
+  return formatStamp(iso);
 }
 function auec(n) { return (n || 0).toLocaleString() + " aUEC"; }
 function gb(n) { return (n || 0).toFixed(2) + " GB"; }
@@ -461,10 +484,9 @@ async function renderOverview() {
   const t = o.telemetry || {};
   const sf = o.server_fps || {};
   $("view-overview").innerHTML = `
-    <div class="toolbar"><button id="btn-refresh">Refresh</button></div>
     <div class="grid">
       <div class="card"><h3>Build</h3><div class="big">${o.version || "—"}</div><div class="muted">${o.branch || ""} · ${o.build || ""} · ${o.channel || ""}</div></div>
-      <div class="card"><h3>Last played</h3><div class="big">${o.last_played_local || localStamp(o.last_played) || "—"}</div><div class="muted">${o.current_shard || "no shard"}</div></div>
+      <div class="card"><h3>Last played</h3><div class="big">${localStamp(o.last_played) || "—"}</div><div class="muted">${o.current_shard || "no shard"}</div></div>
       <div class="card"><h3>Session P&amp;L</h3><div class="big ${((o.session_pnl||{}).profit||0) >= 0 ? "profit" : "loss"}">${auec((o.session_pnl||{}).profit)}</div></div>
       <div class="card"><h3>Channel size</h3><div class="big">${gb(o.channel_size_gb)}</div><div class="muted">${o.game_dir || "no game folder"}</div></div>
       <div class="card"><h3>Shader cache</h3><div class="big">${gb(o.shader_cache_gb)}</div><div class="muted">${o.shader_cache_dir || ""}</div></div>
@@ -481,10 +503,6 @@ async function renderOverview() {
       <div class="muted">${sys.os || ""} · ${sys.resolution || ""} · GPU ${sys.gpu || "—"}</div>
       <div class="muted">Log server FPS ${fmtNum(perf.fps_min)}–${fmtNum(perf.fps_max)} avg ${fmtNum(perf.fps_avg)} · level load ${fmtNum(perf.level_load_sec)}s · PSO ${fmtNum(perf.pso_cache_sec)}s</div>
     </div>`;
-  $("btn-refresh").onclick = async () => {
-    await api.refreshSizes();
-    await renderOverview();
-  };
 }
 
 function fmtNum(n) { return n ? Number(n).toFixed(1) : "—"; }
@@ -581,14 +599,44 @@ const CARD_PILL_ROW = 24;
 const CARD_PILL_AFTER = 22;
 const CARD_PILL_PAD_X = 8;
 
+function cardExportModel(card) {
+  const groups = card.kind === "group" ? [] : (card.groups || []);
+  const headerProfit = card.kind === "group" ? (card.profit || 0) : (card.headerProfit ?? card.full?.profit ?? card.profit ?? 0);
+  const sections = [{
+    title: card.kind === "group" ? (card.title || "") : "",
+    commodities: card.commodities || [],
+    totals: card,
+    totalLabel: card.totalLabel || "Total",
+  }];
+  for (const group of groups) {
+    sections.push({
+      title: group.expr || "",
+      commodities: group.commodities || [],
+      totals: group,
+      totalLabel: "Total",
+    });
+  }
+  const sum = (key) => sections.reduce((n, section) => n + (section.totals[key] || 0), 0);
+  return {
+    headerProfit,
+    headerCost: card.kind === "group" ? (card.cost || 0) : (card.full?.cost ?? card.cost ?? 0),
+    headerSale: card.kind === "group" ? (card.sale || 0) : (card.full?.sale ?? card.sale ?? 0),
+    sections,
+    summedCost: sum("cost"),
+    summedSale: sum("sale"),
+    summedProfit: sum("profit"),
+  };
+}
+
 function cardPNGMetrics(card) {
   const pad = 20;
   const width = 920;
   const rowH = 26;
-  const commodities = card.commodities || [];
+  const model = cardExportModel(card);
+  const commodities = model.sections[0].commodities;
   const measure = document.createElement("canvas").getContext("2d");
   measure.font = CARD_PILL_FONT;
-  const pillStartY = pad + 8 + 22 + 20;
+  const pillStartY = pad + 8 + 22;
   const pillLayout = layoutLocationPills(
     card.locations,
     (loc) => measure.measureText(loc).width,
@@ -596,14 +644,16 @@ function cardPNGMetrics(card) {
     width,
     pillStartY,
   );
-  const height = pad + 28 + 22 + 22 + pillLayout.extra + 18 + 28 + (commodities.length + 1) * rowH + 36 + pad;
+  const sectionRows = model.sections.reduce((n, section) => n + section.commodities.length + 1, 0);
+  const groupBlocks = Math.max(0, model.sections.length - 1);
+  const height = pad + 28 + 22 + pillLayout.extra + 22 + 28 + sectionRows * rowH + groupBlocks * (22 + 28) + 36 + pad;
   const last = pillLayout.pills[pillLayout.pills.length - 1];
   const lastPillBottom = last ? last.y - 14 + 20 : pillStartY;
-  const tableTop = (pillLayout.pills.length ? pillLayout.endY : pillStartY) + 24 + 8 + 18;
+  const tableTop = (pillLayout.pills.length ? pillLayout.endY : pillStartY) + 22 + 8 + 18;
   const tableHeight = 8 + 18 + (commodities.length + 1) * rowH;
   const totalY = tableTop + commodities.length * rowH;
   return {
-    pad, width, rowH, commodities, pillLayout, height,
+    pad, width, rowH, commodities, pillLayout, height, model,
     lastPillBottom, tableTop, tableHeight, totalY,
   };
 }
@@ -641,6 +691,20 @@ function locationPills(list) {
 
 function rateLabel(n) {
   return Math.round(n || 0).toLocaleString() + " aUEC/h";
+}
+
+function tradeCardHeader(opts) {
+  const profitClass = opts.profit >= 0 ? "profit" : "loss";
+  return `<div class="card-head card-toggle">
+      <button type="button" class="chevron" data-collapse="${escapeAttr(opts.key)}" aria-label="${opts.collapsed ? "Expand" : "Collapse"}">${opts.collapsed ? "▸" : "▾"}</button>
+      <div class="card-line">
+        <span class="card-range">${escapeHTML(opts.range)}</span>
+        <span class="card-profit"><span class="profit-label">Profit</span> <button type="button" class="profit-open ${profitClass}" data-split="${opts.splitIdx}" data-full-split="1">${auec(opts.profit)}</button></span>
+      </div>
+      ${opts.actions}
+    </div>
+    ${locationPills(opts.locations)}
+    <div class="card-line card-summary">${escapeHTML(opts.summary)}</div>`;
 }
 
 function cardKey(kind, g) {
@@ -684,6 +748,8 @@ function renderGroupCards(parent, groups) {
       buy_scu: group.buy_scu, sell_scu: group.sell_scu,
       auec_per_hour: group.auec_per_hour,
       commodities: group.commodities || [],
+      summary: `cost ${group.cost} · sale ${group.sale} · profit ${group.profit} · margin ${((group.margin||0)*100).toFixed(1)}% · ${rateLabel(group.auec_per_hour)}`,
+      totalLabel: "Total",
     });
     return `<div class="card group-card">
       <div class="card-head">
@@ -724,25 +790,19 @@ function renderTradeCard(kind, g) {
     buy_scu: mainTotals.buy_scu, sell_scu: mainTotals.sell_scu,
     auec_per_hour: mainTotals.auec_per_hour,
     commodities: mainRows,
+    totalLabel: exprs.length ? "Ungrouped total" : "Total",
+    groups: exprs.length ? assigned.groups : [],
   });
   const collapsed = !!collapsedCards()[key];
-  const title = kind === "session"
-    ? `${g.day} · ${escapeHTML(g.session_id || "")} · profit <button type="button" class="profit-open ${g.profit>=0?"profit":"loss"}" data-split="${idx}" data-full-split="1">${auec(g.profit)}</button>`
-    : `${localStamp(g.started_at)} → ${localStamp(g.ended_at)} · profit <button type="button" class="profit-open ${g.profit>=0?"profit":"loss"}" data-split="${idx}" data-full-split="1">${auec(g.profit)}</button>`;
-  const summary = kind === "session"
-    ? `<div class="muted summary-line">${escapeHTML(localStamp(g.started_at))} → ${escapeHTML(localStamp(g.ended_at))}</div>
-       ${locationPills(g.locations)}
-       <div class="muted summary-line">duration ${fmtDur(g.duration_sec)} · cost ${g.cost} · sale ${g.sale} · margin ${((g.margin||0)*100).toFixed(1)}% · ${rateLabel(g.auec_per_hour)}</div>`
-    : `${locationPills(g.locations)}
-       <div class="muted summary-line">span ${fmtDur(g.duration_sec)} · cost ${g.cost} · sale ${g.sale} · margin ${((g.margin||0)*100).toFixed(1)}% · ${rateLabel(g.auec_per_hour)}</div>`;
-  tradeCards[idx].full = { cost: g.cost, sale: g.sale, profit: g.profit, title: tradeCards[idx].title };
+  const range = `${localStamp(g.started_at)} → ${localStamp(g.ended_at)}`;
+  const summary = `${kind === "trade" ? "span" : "duration"} ${fmtDur(g.duration_sec)} · cost ${g.cost} · sale ${g.sale} · margin ${((g.margin||0)*100).toFixed(1)}% · ${rateLabel(g.auec_per_hour)}`;
+  tradeCards[idx].title = range;
+  tradeCards[idx].range = range;
+  tradeCards[idx].summary = summary;
+  tradeCards[idx].headerProfit = g.profit;
+  tradeCards[idx].full = { cost: g.cost, sale: g.sale, profit: g.profit, title: range };
   return `<div class="card trade-card${collapsed ? " collapsed" : ""}" data-card-key="${escapeAttr(key)}" style="margin-bottom:12px">
-    <div class="card-head card-toggle">
-      <button type="button" class="chevron" data-collapse="${escapeAttr(key)}" aria-label="${collapsed ? "Expand" : "Collapse"}">${collapsed ? "▸" : "▾"}</button>
-      <h3>${title}</h3>
-      ${cardActions(idx, true)}
-    </div>
-    ${summary}
+    ${tradeCardHeader({ key, collapsed, range, profit: g.profit, splitIdx: idx, locations: g.locations, summary, actions: cardActions(idx, true) })}
     ${groupFormHTML(key, g.commodities || [], exprs)}
     <div class="card-detail">
       ${commodityTable(mainRows, mainTotals, exprs.length ? "Ungrouped total" : "Total")}
@@ -766,7 +826,7 @@ async function renderTrades() {
     ${body || `<p class="hint">No trades yet.</p>`}
     <div class="card"><h3>All trades</h3>
       <table><thead><tr><th>Time</th><th>Side</th><th>Commodity</th><th class="num">SCU</th><th class="num">aUEC</th><th>Location</th></tr></thead>
-      <tbody>${rows.map((t) => `<tr><td>${t.local_at || localStamp(t.at)}</td><td>${t.side}</td><td>${escapeHTML(t.commodity)}</td><td class="num">${t.scu}</td><td class="num">${t.auec}</td><td>${escapeHTML(t.location||"")}</td></tr>`).join("")}</tbody></table>
+      <tbody>${rows.map((t) => `<tr><td>${localStamp(t.at) || t.local_at}</td><td>${t.side}</td><td>${escapeHTML(t.commodity)}</td><td class="num">${t.scu}</td><td class="num">${t.auec}</td><td>${escapeHTML(t.location||"")}</td></tr>`).join("")}</tbody></table>
     </div>`;
   $("view-trades").querySelectorAll(".seg button").forEach((b) => {
     b.onclick = () => {
@@ -1221,6 +1281,7 @@ async function renderCardPNG(card) {
   const pad = metrics.pad;
   const width = metrics.width;
   const rowH = metrics.rowH;
+  const model = metrics.model;
   const commodities = metrics.commodities;
   const pillLayout = metrics.pillLayout;
   const height = metrics.height;
@@ -1240,14 +1301,21 @@ async function renderCardPNG(card) {
   ctx.stroke();
 
   let y = pad + 8;
-  ctx.fillStyle = "#e6edf5";
-  ctx.font = "600 16px Segoe UI, sans-serif";
-  ctx.fillText(card.title, pad, y);
-  y += 22;
+  ctx.font = "600 12px Segoe UI, sans-serif";
   ctx.fillStyle = "#8b98a8";
-  ctx.font = "13px Segoe UI, sans-serif";
-  ctx.fillText(card.range, pad, y);
-  y += 20;
+  const heading = card.kind === "group" ? String(card.title || "") : String(card.range || "");
+  ctx.fillText(heading.toUpperCase(), pad, y);
+  const profitText = Math.round(model.headerProfit || 0).toLocaleString() + " AUEC";
+  const profitLabel = "PROFIT";
+  ctx.font = "600 12px Segoe UI, sans-serif";
+  const profitW = ctx.measureText(profitText).width;
+  const labelW = ctx.measureText(profitLabel).width;
+  const profitX = width - pad - profitW;
+  ctx.fillStyle = "#8b98a8";
+  ctx.fillText(profitLabel, profitX - 8 - labelW, y);
+  ctx.fillStyle = (model.headerProfit || 0) >= 0 ? "#7ad0a8" : "#e07070";
+  ctx.fillText(profitText, profitX, y);
+  y += 22;
   const drawnPills = [];
   if (pillLayout.pills.length) {
     ctx.font = CARD_PILL_FONT;
@@ -1264,10 +1332,11 @@ async function renderCardPNG(card) {
     y = pillLayout.endY;
   }
   renderCardPNG.drawLayout = { pills: drawnPills, rows: pillLayout.rows, endY: pillLayout.pills.length ? y : pillLayout.endY, extra: pillLayout.extra };
-  ctx.fillStyle = "#e6edf5";
-  const summary = `duration ${fmtDur(card.duration_sec)}   cost ${card.cost}   sales ${card.sale}   profit ${card.profit}   margin ${((card.margin || 0) * 100).toFixed(1)}%   ${Math.round(card.auec_per_hour || 0)} aUEC/h`;
+  ctx.fillStyle = "#8b98a8";
+  ctx.font = "600 12px Segoe UI, sans-serif";
+  const summary = String(card.summary || `duration ${fmtDur(card.duration_sec)} · cost ${card.cost} · sale ${card.sale} · margin ${((card.margin || 0) * 100).toFixed(1)}% · ${Math.round(card.auec_per_hour || 0)} aUEC/h`).toUpperCase();
   ctx.fillText(summary, pad, y);
-  y += 24;
+  y += 22;
 
   const cols = [
     ["Commodity", 0], ["Buy SCU", 150], ["Cost", 230], ["Sell SCU", 320],
@@ -1289,16 +1358,39 @@ async function renderCardPNG(card) {
     vals.forEach((v, i) => ctx.fillText(String(v), pad + cols[i][1], y));
     y += rowH;
   };
-  for (const c of commodities) {
+  const drawSection = (section) => {
+    for (const c of section.commodities) {
+      drawRow([
+        c.commodity, c.buy_scu, c.cost, c.sell_scu, c.sale, c.profit,
+        ((c.margin || 0) * 100).toFixed(1) + "%", Math.round(c.profit_per_scu || 0), Math.round(c.auec_per_hour || 0),
+      ], "#e6edf5");
+    }
+    const totals = section.totals || {};
     drawRow([
-      c.commodity, c.buy_scu, c.cost, c.sell_scu, c.sale, c.profit,
-      ((c.margin || 0) * 100).toFixed(1) + "%", Math.round(c.profit_per_scu || 0), Math.round(c.auec_per_hour || 0),
-    ], "#e6edf5");
+      section.totalLabel || "Total", totals.buy_scu || 0, totals.cost || 0, totals.sell_scu || 0, totals.sale || 0, totals.profit || 0,
+      ((totals.margin || 0) * 100).toFixed(1) + "%", "", Math.round(totals.auec_per_hour || 0),
+    ], "#7ad0a8");
+  };
+  drawSection(model.sections[0]);
+  for (const section of model.sections.slice(1)) {
+    y += 8;
+    ctx.fillStyle = "#8b98a8";
+    ctx.font = "600 12px Segoe UI, sans-serif";
+    ctx.fillText(String(section.title || "").toUpperCase(), pad, y);
+    y += 22;
+    ctx.fillStyle = "#8b98a8";
+    ctx.font = "600 11px Segoe UI, sans-serif";
+    cols.forEach(([label, x]) => ctx.fillText(label.toUpperCase(), pad + x, y));
+    y += 8;
+    ctx.strokeStyle = "#2a3340";
+    ctx.beginPath();
+    ctx.moveTo(pad, y);
+    ctx.lineTo(width - pad, y);
+    ctx.stroke();
+    y += 18;
+    ctx.font = "13px Segoe UI, sans-serif";
+    drawSection(section);
   }
-  drawRow([
-    "Total", card.buy_scu || 0, card.cost || 0, card.sell_scu || 0, card.sale || 0, card.profit || 0,
-    ((card.margin || 0) * 100).toFixed(1) + "%", "", Math.round(card.auec_per_hour || 0),
-  ], "#7ad0a8");
 
   ctx.fillStyle = "#8b98a8";
   ctx.font = "12px Segoe UI, sans-serif";
@@ -1323,7 +1415,7 @@ async function renderMissions() {
   const rows = await api.missions() || [];
   $("view-missions").innerHTML = `<div class="card"><table>
     <thead><tr><th>Accepted</th><th>Status</th><th>Reward</th><th>Title</th></tr></thead>
-    <tbody>${rows.map((m) => `<tr><td>${m.local_at || localStamp(m.accepted_at)}</td><td>${m.status}</td><td>${m.reward_auec||""}</td><td>${escapeHTML(m.title)}</td></tr>`).join("")}</tbody>
+    <tbody>${rows.map((m) => `<tr><td>${localStamp(m.accepted_at) || m.local_at}</td><td>${m.status}</td><td>${m.reward_auec||""}</td><td>${escapeHTML(m.title)}</td></tr>`).join("")}</tbody>
   </table></div>`;
 }
 
@@ -1398,6 +1490,9 @@ async function openSettings() {
   $("cfg-tele").value = cfg.telemetry_addr || "127.0.0.1:2942";
   $("cfg-autoupdate").checked = !!cfg.auto_update;
   applyUIScale(cfg.ui_scale || 100, false);
+  applyTimePrefs(cfg);
+  $("cfg-time-format").value = cfg.time_format === "12h" ? "12h" : "24h";
+  $("cfg-seconds").checked = cfg.show_seconds !== false;
   try {
     const p = await api.passphrase();
     $("cfg-pass-src").textContent = p && p.found ? ("found in " + p.source) : "manual entry is only needed to pull from another system";
@@ -1414,10 +1509,13 @@ async function saveSettings() {
   cfg.telemetry_addr = $("cfg-tele").value.trim();
   cfg.auto_update = $("cfg-autoupdate").checked;
   cfg.ui_scale = uiScale;
+  cfg.time_format = $("cfg-time-format").value === "12h" ? "12h" : "24h";
+  cfg.show_seconds = $("cfg-seconds").checked;
   const pass = $("cfg-pass").value;
   if (pass) cfg.telemetry_passphrase = pass;
   try {
     await api.saveConfig(cfg);
+    applyTimePrefs(cfg);
     $("settings").classList.add("hidden");
     refresh();
   } catch (err) {
@@ -1551,6 +1649,9 @@ function escapeHTML(s) {
 }
 function escapeAttr(s) { return escapeHTML(s).replace(/"/g, "&quot;"); }
 
-api.config().then((cfg) => applyUIScale(cfg.ui_scale || 100, false)).catch(() => {});
-refresh();
+api.config().then((cfg) => {
+  applyUIScale(cfg.ui_scale || 100, false);
+  applyTimePrefs(cfg);
+  refresh();
+}).catch(() => refresh());
 setInterval(() => { if (view === "overview") refresh(); }, 60000);

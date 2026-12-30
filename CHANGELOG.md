@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.6
+
+- Session and trade cards use one three-line header: the time range and profit, then location pills, then an uppercase summary. The session ID is no longer shown on the card.
+- Settings adds Time format (24-hour or 12-hour) and Show seconds. Those choices apply wherever the app and human CLI output show a time, including Overview.
+- Move Refresh next to the game status pill on the Overview header.
+
 ## 0.2.5
 
 - Add a UI scale setting from 50% to 200%. Settings has a slider, a number field, and Reset to 100%. Ctrl+=, Ctrl+-, and Ctrl+0 change it, and the value is stored in clog's config. `clog config set ui_scale 125` does the same.

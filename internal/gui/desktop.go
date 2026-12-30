@@ -249,6 +249,12 @@ func (d *Desktop) SaveConfig(cfg config.Config) error {
 	} else {
 		cfg.UIScale = config.ClampUIScale(cfg.UIScale)
 	}
+	if cfg.TimeFormat == "" {
+		cfg.TimeFormat = d.app.Cfg.TimeFormat
+	}
+	if cfg.ShowSeconds == nil {
+		cfg.ShowSeconds = d.app.Cfg.ShowSeconds
+	}
 	if cfg.Listen == "" {
 		cfg.Listen = d.app.Cfg.Listen
 	}

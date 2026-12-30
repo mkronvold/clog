@@ -417,7 +417,7 @@ func cmdSessions(a *app.App, opts options) int {
 	fmt.Fprintln(w, "START\tDURATION\tVERSION\tENDED\tSHARDS\tTRADES\tMISSIONS\tID")
 	for _, s := range list {
 		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%d\t%d\t%d\t%s\n",
-			parser.FormatLocalShort(s.StartedAt), parser.FormatDuration(s.DurationSec), parser.DisplayVersion(&s), s.Ended,
+			parser.FormatDisplay(s.StartedAt, a.Cfg.Hour12(), a.Cfg.SecondsVisible()), parser.FormatDuration(s.DurationSec), parser.DisplayVersion(&s), s.Ended,
 			len(s.Shards), len(s.Trades), len(s.Missions), s.ID)
 	}
 	w.Flush()
@@ -499,7 +499,7 @@ func cmdTrades(a *app.App, opts options) int {
 	fmt.Fprintln(w, "TIME\tSIDE\tCOMMODITY\tSCU\tAUEC\tLOCATION\tDAY")
 	for _, t := range rows {
 		fmt.Fprintf(w, "%s\t%s\t%s\t%.2f\t%d\t%s\t%s\n",
-			t.LocalAt, t.Side, t.Commodity, t.SCU, t.AUEC, t.Location, t.Day)
+			parser.FormatDisplay(t.At, a.Cfg.Hour12(), a.Cfg.SecondsVisible()), t.Side, t.Commodity, t.SCU, t.AUEC, t.Location, t.Day)
 	}
 	w.Flush()
 	fmt.Println()
@@ -507,7 +507,7 @@ func cmdTrades(a *app.App, opts options) int {
 		fmt.Println("P&L by trade run")
 		for _, r := range runs {
 			fmt.Printf("  %s → %s  %s  cost %d  sale %d  profit %d  margin %.1f%%  %.0f aUEC/h\n",
-				r.StartedAt, r.EndedAt, parser.FormatDuration(r.DurationSec), r.Cost, r.Sale, r.Profit, r.Margin*100, r.AUECPerHour)
+				cliStamp(a, r.StartedAt), cliStamp(a, r.EndedAt), parser.FormatDuration(r.DurationSec), r.Cost, r.Sale, r.Profit, r.Margin*100, r.AUECPerHour)
 			for _, c := range r.Commodities {
 				fmt.Printf("    %s  buy %.0f SCU / %d  sell %.0f SCU / %d  profit %d  %.0f /SCU  %.0f aUEC/h\n",
 					c.Commodity, c.BuySCU, c.Cost, c.SellSCU, c.Sale, c.Profit, c.ProfitPerSCU, c.AUECPerHour)
@@ -636,9 +636,9 @@ func cmdMissions(a *app.App, opts options) int {
 	w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
 	fmt.Fprintln(w, "ACCEPTED\tSTATUS\tREWARD\tTITLE")
 	for _, m := range rows {
-		stamp := m.LocalAt
+		stamp := parser.FormatDisplay(m.AcceptedAt, a.Cfg.Hour12(), a.Cfg.SecondsVisible())
 		if stamp == "" {
-			stamp = parser.FormatLocal(m.AcceptedAt)
+			stamp = m.LocalAt
 		}
 		fmt.Fprintf(w, "%s\t%s\t%d\t%s\n", stamp, m.Status, m.RewardAUEC, m.Title)
 	}
@@ -728,7 +728,7 @@ func cmdWatch(a *app.App, opts options) int {
 			_ = enc.Encode(ev)
 			return
 		}
-		fmt.Printf("%s %s %s\n", parser.FormatLocal(ev.At), ev.Type, ev.SessionID)
+		fmt.Printf("%s %s %s\n", parser.FormatDisplay(ev.At, a.Cfg.Hour12(), a.Cfg.SecondsVisible()), ev.Type, ev.SessionID)
 	}
 	emit(parser.Event{Type: "status", At: time.Now(), Payload: a.Status()})
 	for {
@@ -749,6 +749,20 @@ func cmdImport(a *app.App, path string) int {
 	}
 	fmt.Printf("imported %d log file(s)\n", n)
 	return ExitOK
+}
+
+func cliStamp(a *app.App, raw string) string {
+	if raw == "" {
+		return ""
+	}
+	t, err := time.Parse(time.RFC3339Nano, raw)
+	if err != nil {
+		t, err = time.Parse(time.RFC3339, raw)
+	}
+	if err != nil {
+		return raw
+	}
+	return parser.FormatDisplay(t, a.Cfg.Hour12(), a.Cfg.SecondsVisible())
 }
 
 func cmdFind(opts options) int {

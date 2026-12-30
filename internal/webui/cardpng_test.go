@@ -27,6 +27,11 @@ type cardPNGReport struct {
 	RowH           float64         `json:"rowH"`
 	SizeLayout     json.RawMessage `json:"sizeLayout"`
 	DrawLayout     json.RawMessage `json:"drawLayout"`
+	HeaderProfit   float64         `json:"headerProfit"`
+	SummedProfit   float64         `json:"summedProfit"`
+	HeaderCost     float64         `json:"headerCost"`
+	SummedCost     float64         `json:"summedCost"`
+	GroupTitle     string          `json:"groupTitle"`
 }
 
 func TestCardPNGKeepsTotalRowWithNineLongLocations(t *testing.T) {
@@ -136,6 +141,12 @@ func TestCardPNGKeepsTotalRowWithNineLongLocations(t *testing.T) {
 	if !pngHasTotalRow(img) {
 		t.Fatalf("copied PNG %dx%d is missing the Total row", img.Bounds().Dx(), img.Bounds().Dy())
 	}
+	if report.HeaderProfit != report.SummedProfit || report.HeaderCost != report.SummedCost {
+		t.Fatalf("export totals header profit %.0f cost %.0f != section sums profit %.0f cost %.0f", report.HeaderProfit, report.HeaderCost, report.SummedProfit, report.SummedCost)
+	}
+	if report.GroupTitle != "Medical + Food" {
+		t.Fatalf("group export title %q", report.GroupTitle)
+	}
 }
 
 func pngHasTotalRow(img image.Image) bool {
@@ -194,6 +205,38 @@ window.addEventListener("load", () => {
           margin: 0.5, profit_per_scu: 100, auec_per_hour: 100,
         }],
       };
+      const grouped = {
+        kind: "session",
+        range: card.range,
+        summary: "duration 1 h 00 min · cost 300 · sale 450 · margin 50.0% · 150 aUEC/h",
+        headerProfit: 150,
+        full: { cost: 300, sale: 450, profit: 150 },
+        cost: 100, sale: 150, profit: 50, margin: 0.5, buy_scu: 1, sell_scu: 1, auec_per_hour: 50,
+        totalLabel: "Ungrouped total",
+        commodities: [{ commodity: "Bioplastic", buy_scu: 1, cost: 100, sell_scu: 1, sale: 150, profit: 50, margin: 0.5, profit_per_scu: 50, auec_per_hour: 50 }],
+        groups: [{
+          expr: "Medical + Food",
+          cost: 200, sale: 300, profit: 100, margin: 0.5, buy_scu: 2, sell_scu: 2, auec_per_hour: 100,
+          commodities: [
+            { commodity: "Fresh Food", buy_scu: 1, cost: 80, sell_scu: 1, sale: 120, profit: 40, margin: 0.5, profit_per_scu: 40, auec_per_hour: 40 },
+            { commodity: "Medical Supplies", buy_scu: 1, cost: 120, sell_scu: 1, sale: 180, profit: 60, margin: 0.5, profit_per_scu: 60, auec_per_hour: 60 },
+          ],
+        }],
+      };
+      const exportModel = cardExportModel(grouped);
+      if (exportModel.headerProfit !== exportModel.summedProfit || exportModel.headerCost !== exportModel.summedCost) {
+        throw new Error("ungrouped total plus group totals do not match the header");
+      }
+      const groupModel = cardExportModel({
+        kind: "group",
+        title: "Medical + Food",
+        profit: 100, cost: 200, sale: 300,
+        commodities: grouped.groups[0].commodities,
+        groups: grouped.groups,
+      });
+      if (groupModel.sections.length !== 1 || groupModel.headerProfit !== 100 || groupModel.summedProfit !== 100) {
+        throw new Error("group image should use only that group's figures");
+      }
       const blob = await renderCardPNG(card);
       const metrics = renderCardPNG.metrics;
       const sizePills = (renderCardPNG.sizeLayout && renderCardPNG.sizeLayout.pills) || [];
@@ -215,6 +258,11 @@ window.addEventListener("load", () => {
           rowH: metrics.rowH,
           sizeLayout: sizePills,
           drawLayout: drawPills,
+          headerProfit: exportModel.headerProfit,
+          summedProfit: exportModel.summedProfit,
+          headerCost: exportModel.headerCost,
+          summedCost: exportModel.summedCost,
+          groupTitle: groupModel.sections[0].title,
         }),
       });
     } catch (err) {

@@ -381,7 +381,7 @@ func (a *App) Status() Status {
 	if sess, err := a.Store.LatestSession(); err == nil && sess != nil {
 		st.SessionID = sess.ID
 		st.LastPlayed = parser.JSONTime(sess.StartedAt)
-		st.LastPlayedLocal = parser.FormatLocalShort(sess.StartedAt)
+		st.LastPlayedLocal = parser.FormatDisplay(sess.StartedAt, a.Cfg.Hour12(), a.Cfg.SecondsVisible())
 		st.Day = parser.LocalDay(sess.StartedAt)
 		st.SessionPnL = query.SessionPnL(*sess)
 		st.ServerFPS = sess.ServerFPS
