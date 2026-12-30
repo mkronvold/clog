@@ -599,11 +599,41 @@ const CARD_PILL_ROW = 24;
 const CARD_PILL_AFTER = 22;
 const CARD_PILL_PAD_X = 8;
 
+function cardExportModel(card) {
+  const groups = card.kind === "group" ? [] : (card.groups || []);
+  const headerProfit = card.kind === "group" ? (card.profit || 0) : (card.headerProfit ?? card.full?.profit ?? card.profit ?? 0);
+  const sections = [{
+    title: card.kind === "group" ? (card.title || "") : "",
+    commodities: card.commodities || [],
+    totals: card,
+    totalLabel: card.totalLabel || "Total",
+  }];
+  for (const group of groups) {
+    sections.push({
+      title: group.expr || "",
+      commodities: group.commodities || [],
+      totals: group,
+      totalLabel: "Total",
+    });
+  }
+  const sum = (key) => sections.reduce((n, section) => n + (section.totals[key] || 0), 0);
+  return {
+    headerProfit,
+    headerCost: card.kind === "group" ? (card.cost || 0) : (card.full?.cost ?? card.cost ?? 0),
+    headerSale: card.kind === "group" ? (card.sale || 0) : (card.full?.sale ?? card.sale ?? 0),
+    sections,
+    summedCost: sum("cost"),
+    summedSale: sum("sale"),
+    summedProfit: sum("profit"),
+  };
+}
+
 function cardPNGMetrics(card) {
   const pad = 20;
   const width = 920;
   const rowH = 26;
-  const commodities = card.commodities || [];
+  const model = cardExportModel(card);
+  const commodities = model.sections[0].commodities;
   const measure = document.createElement("canvas").getContext("2d");
   measure.font = CARD_PILL_FONT;
   const pillStartY = pad + 8 + 22;
@@ -614,14 +644,16 @@ function cardPNGMetrics(card) {
     width,
     pillStartY,
   );
-  const height = pad + 28 + 22 + pillLayout.extra + 22 + 28 + (commodities.length + 1) * rowH + 36 + pad;
+  const sectionRows = model.sections.reduce((n, section) => n + section.commodities.length + 1, 0);
+  const groupBlocks = Math.max(0, model.sections.length - 1);
+  const height = pad + 28 + 22 + pillLayout.extra + 22 + 28 + sectionRows * rowH + groupBlocks * (22 + 28) + 36 + pad;
   const last = pillLayout.pills[pillLayout.pills.length - 1];
   const lastPillBottom = last ? last.y - 14 + 20 : pillStartY;
   const tableTop = (pillLayout.pills.length ? pillLayout.endY : pillStartY) + 22 + 8 + 18;
   const tableHeight = 8 + 18 + (commodities.length + 1) * rowH;
   const totalY = tableTop + commodities.length * rowH;
   return {
-    pad, width, rowH, commodities, pillLayout, height,
+    pad, width, rowH, commodities, pillLayout, height, model,
     lastPillBottom, tableTop, tableHeight, totalY,
   };
 }
@@ -716,6 +748,8 @@ function renderGroupCards(parent, groups) {
       buy_scu: group.buy_scu, sell_scu: group.sell_scu,
       auec_per_hour: group.auec_per_hour,
       commodities: group.commodities || [],
+      summary: `cost ${group.cost} · sale ${group.sale} · profit ${group.profit} · margin ${((group.margin||0)*100).toFixed(1)}% · ${rateLabel(group.auec_per_hour)}`,
+      totalLabel: "Total",
     });
     return `<div class="card group-card">
       <div class="card-head">
@@ -756,6 +790,8 @@ function renderTradeCard(kind, g) {
     buy_scu: mainTotals.buy_scu, sell_scu: mainTotals.sell_scu,
     auec_per_hour: mainTotals.auec_per_hour,
     commodities: mainRows,
+    totalLabel: exprs.length ? "Ungrouped total" : "Total",
+    groups: exprs.length ? assigned.groups : [],
   });
   const collapsed = !!collapsedCards()[key];
   const range = `${localStamp(g.started_at)} → ${localStamp(g.ended_at)}`;
@@ -763,6 +799,7 @@ function renderTradeCard(kind, g) {
   tradeCards[idx].title = range;
   tradeCards[idx].range = range;
   tradeCards[idx].summary = summary;
+  tradeCards[idx].headerProfit = g.profit;
   tradeCards[idx].full = { cost: g.cost, sale: g.sale, profit: g.profit, title: range };
   return `<div class="card trade-card${collapsed ? " collapsed" : ""}" data-card-key="${escapeAttr(key)}" style="margin-bottom:12px">
     ${tradeCardHeader({ key, collapsed, range, profit: g.profit, splitIdx: idx, locations: g.locations, summary, actions: cardActions(idx, true) })}
@@ -1244,6 +1281,7 @@ async function renderCardPNG(card) {
   const pad = metrics.pad;
   const width = metrics.width;
   const rowH = metrics.rowH;
+  const model = metrics.model;
   const commodities = metrics.commodities;
   const pillLayout = metrics.pillLayout;
   const height = metrics.height;
@@ -1265,9 +1303,9 @@ async function renderCardPNG(card) {
   let y = pad + 8;
   ctx.font = "600 12px Segoe UI, sans-serif";
   ctx.fillStyle = "#8b98a8";
-  const rangeText = String(card.range || "").toUpperCase();
-  ctx.fillText(rangeText, pad, y);
-  const profitText = Math.round(card.profit || 0).toLocaleString() + " AUEC";
+  const heading = card.kind === "group" ? String(card.title || "") : String(card.range || "");
+  ctx.fillText(heading.toUpperCase(), pad, y);
+  const profitText = Math.round(model.headerProfit || 0).toLocaleString() + " AUEC";
   const profitLabel = "PROFIT";
   ctx.font = "600 12px Segoe UI, sans-serif";
   const profitW = ctx.measureText(profitText).width;
@@ -1275,7 +1313,7 @@ async function renderCardPNG(card) {
   const profitX = width - pad - profitW;
   ctx.fillStyle = "#8b98a8";
   ctx.fillText(profitLabel, profitX - 8 - labelW, y);
-  ctx.fillStyle = (card.profit || 0) >= 0 ? "#7ad0a8" : "#e07070";
+  ctx.fillStyle = (model.headerProfit || 0) >= 0 ? "#7ad0a8" : "#e07070";
   ctx.fillText(profitText, profitX, y);
   y += 22;
   const drawnPills = [];
@@ -1320,16 +1358,39 @@ async function renderCardPNG(card) {
     vals.forEach((v, i) => ctx.fillText(String(v), pad + cols[i][1], y));
     y += rowH;
   };
-  for (const c of commodities) {
+  const drawSection = (section) => {
+    for (const c of section.commodities) {
+      drawRow([
+        c.commodity, c.buy_scu, c.cost, c.sell_scu, c.sale, c.profit,
+        ((c.margin || 0) * 100).toFixed(1) + "%", Math.round(c.profit_per_scu || 0), Math.round(c.auec_per_hour || 0),
+      ], "#e6edf5");
+    }
+    const totals = section.totals || {};
     drawRow([
-      c.commodity, c.buy_scu, c.cost, c.sell_scu, c.sale, c.profit,
-      ((c.margin || 0) * 100).toFixed(1) + "%", Math.round(c.profit_per_scu || 0), Math.round(c.auec_per_hour || 0),
-    ], "#e6edf5");
+      section.totalLabel || "Total", totals.buy_scu || 0, totals.cost || 0, totals.sell_scu || 0, totals.sale || 0, totals.profit || 0,
+      ((totals.margin || 0) * 100).toFixed(1) + "%", "", Math.round(totals.auec_per_hour || 0),
+    ], "#7ad0a8");
+  };
+  drawSection(model.sections[0]);
+  for (const section of model.sections.slice(1)) {
+    y += 8;
+    ctx.fillStyle = "#8b98a8";
+    ctx.font = "600 12px Segoe UI, sans-serif";
+    ctx.fillText(String(section.title || "").toUpperCase(), pad, y);
+    y += 22;
+    ctx.fillStyle = "#8b98a8";
+    ctx.font = "600 11px Segoe UI, sans-serif";
+    cols.forEach(([label, x]) => ctx.fillText(label.toUpperCase(), pad + x, y));
+    y += 8;
+    ctx.strokeStyle = "#2a3340";
+    ctx.beginPath();
+    ctx.moveTo(pad, y);
+    ctx.lineTo(width - pad, y);
+    ctx.stroke();
+    y += 18;
+    ctx.font = "13px Segoe UI, sans-serif";
+    drawSection(section);
   }
-  drawRow([
-    "Total", card.buy_scu || 0, card.cost || 0, card.sell_scu || 0, card.sale || 0, card.profit || 0,
-    ((card.margin || 0) * 100).toFixed(1) + "%", "", Math.round(card.auec_per_hour || 0),
-  ], "#7ad0a8");
 
   ctx.fillStyle = "#8b98a8";
   ctx.font = "12px Segoe UI, sans-serif";
