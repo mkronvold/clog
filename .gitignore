@@ -1,0 +1,7 @@
+/sclog
+/sclog.exe
+/dist/
+*.db
+*.db-journal
+.idea/
+.vscode/

@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>sclog</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="titlebar" class="titlebar" style="--wails-draggable: drag">
+    <div class="brand">
+      <span class="logo">SC</span>
+      <span>sclog</span>
+      <span class="muted unofficial">unofficial</span>
+    </div>
+    <div class="title-spacer"></div>
+    <div class="win-controls" style="--wails-draggable: no-drag">
+      <button id="btn-pin" class="tb-btn" title="Pin always on top" aria-label="Pin">📌</button>
+      <button id="btn-settings" class="tb-btn" title="Settings" aria-label="Settings">⚙</button>
+      <button id="btn-min" class="tb-btn native-only" title="Minimize" aria-label="Minimize">─</button>
+      <button id="btn-max" class="tb-btn native-only" title="Maximize" aria-label="Maximize">☐</button>
+      <button id="btn-close" class="tb-btn close native-only" title="Close" aria-label="Close">✕</button>
+    </div>
+  </div>
+
+  <header class="top">
+    <nav>
+      <button data-view="overview" class="nav active">Overview</button>
+      <button data-view="history" class="nav">History</button>
+      <button data-view="trades" class="nav">Trades</button>
+      <button data-view="missions" class="nav">Missions</button>
+      <button data-view="servers" class="nav">Servers</button>
+    </nav>
+    <div id="live-pill" class="pill">idle</div>
+  </header>
+
+  <main>
+    <section id="view-overview" class="view"></section>
+    <section id="view-history" class="view hidden"></section>
+    <section id="view-trades" class="view hidden"></section>
+    <section id="view-missions" class="view hidden"></section>
+    <section id="view-servers" class="view hidden"></section>
+  </main>
+
+  <div id="settings" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>Settings</h2>
+        <button id="settings-close" class="tb-btn">✕</button>
+      </div>
+      <label>Game folder (channel)
+        <div class="row">
+          <input id="cfg-game" type="text" spellcheck="false" />
+          <button id="cfg-browse">Browse</button>
+          <button id="cfg-find">Find it</button>
+        </div>
+      </label>
+      <div id="find-results" class="find-results"></div>
+      <div id="browse-panel" class="browse hidden"></div>
+      <label>Channel
+        <select id="cfg-channel">
+          <option>LIVE</option>
+          <option>PTU</option>
+          <option>EPTU</option>
+          <option>HOTFIX</option>
+          <option>TECH-PREVIEW</option>
+        </select>
+      </label>
+      <label>Shader cache folder
+        <div class="row">
+          <input id="cfg-shader" type="text" spellcheck="false" />
+          <button id="cfg-browse-shader">Browse</button>
+        </div>
+      </label>
+      <label>Telemetry passphrase
+        <input id="cfg-pass" type="password" autocomplete="off" placeholder="from Options → Comms → Game Telemetry Passphrase" />
+      </label>
+      <label>Telemetry address
+        <input id="cfg-tele" type="text" value="127.0.0.1:2942" />
+      </label>
+      <p class="hint">sclog never writes to the game folder. Logs are opened read-only. Telemetry uses TelemetryStream only.</p>
+      <div class="row end">
+        <button id="cfg-import">Import logs</button>
+        <button id="cfg-save" class="primary">Save</button>
+      </div>
+      <p id="cfg-msg" class="hint"></p>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

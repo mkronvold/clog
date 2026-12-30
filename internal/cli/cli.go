@@ -1,0 +1,405 @@
+package cli
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+	"text/tabwriter"
+	"time"
+
+	"sclog/internal/app"
+	"sclog/internal/parser"
+	"sclog/internal/query"
+)
+
+const (
+	ExitOK    = 0
+	ExitError = 1
+	ExitUsage = 2
+)
+
+type options struct {
+	json    bool
+	gameDir string
+	since   string
+	day     string
+	status  string
+	channel string
+	listen  string
+	session string
+}
+
+func Run(args []string) int {
+	opts, rest, err := parseGlobal(args)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		printUsage(os.Stderr)
+		return ExitUsage
+	}
+	if len(rest) == 0 {
+		printUsage(os.Stderr)
+		return ExitUsage
+	}
+	cmd := rest[0]
+	rest = rest[1:]
+	opts, rest, err = parseCmd(opts, rest)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return ExitUsage
+	}
+
+	switch cmd {
+	case "help", "-h", "--help":
+		printUsage(os.Stdout)
+		return ExitOK
+	case "version":
+		fmt.Println("sclog 0.1.0")
+		return ExitOK
+	}
+
+	a, err := app.Open()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return ExitError
+	}
+	defer a.Close()
+	if opts.gameDir != "" {
+		a.Cfg.GameDir = opts.gameDir
+	}
+	if opts.channel != "" {
+		a.Cfg.Channel = opts.channel
+	}
+
+	switch cmd {
+	case "sessions":
+		return cmdSessions(a, opts)
+	case "trades":
+		return cmdTrades(a, opts)
+	case "missions":
+		return cmdMissions(a, opts)
+	case "servers":
+		return cmdServers(a, opts)
+	case "status":
+		return cmdStatus(a, opts)
+	case "watch":
+		return cmdWatch(a, opts)
+	case "import":
+		path := ""
+		if len(rest) > 0 {
+			path = rest[0]
+		}
+		return cmdImport(a, path)
+	case "serve":
+		return cmdServe(a, opts)
+	case "find":
+		return cmdFind(opts)
+	default:
+		fmt.Fprintf(os.Stderr, "unknown command %q\n", cmd)
+		printUsage(os.Stderr)
+		return ExitUsage
+	}
+}
+
+func parseGlobal(args []string) (options, []string, error) {
+	var opts options
+	var rest []string
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "--json":
+			opts.json = true
+		case a == "--game-dir" && i+1 < len(args):
+			i++
+			opts.gameDir = args[i]
+		case strings.HasPrefix(a, "--game-dir="):
+			opts.gameDir = strings.TrimPrefix(a, "--game-dir=")
+		case a == "--help" || a == "-h":
+			rest = append(rest, "help")
+		default:
+			rest = append(rest, args[i:]...)
+			return opts, rest, nil
+		}
+	}
+	return opts, rest, nil
+}
+
+func parseCmd(opts options, args []string) (options, []string, error) {
+	var rest []string
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		need := func() (string, error) {
+			if i+1 >= len(args) {
+				return "", fmt.Errorf("%s requires a value", a)
+			}
+			i++
+			return args[i], nil
+		}
+		switch {
+		case a == "--json":
+			opts.json = true
+		case a == "--since":
+			v, err := need()
+			if err != nil {
+				return opts, nil, err
+			}
+			opts.since = v
+		case strings.HasPrefix(a, "--since="):
+			opts.since = strings.TrimPrefix(a, "--since=")
+		case a == "--day":
+			v, err := need()
+			if err != nil {
+				return opts, nil, err
+			}
+			opts.day = v
+		case strings.HasPrefix(a, "--day="):
+			opts.day = strings.TrimPrefix(a, "--day=")
+		case a == "--status":
+			v, err := need()
+			if err != nil {
+				return opts, nil, err
+			}
+			opts.status = v
+		case strings.HasPrefix(a, "--status="):
+			opts.status = strings.TrimPrefix(a, "--status=")
+		case a == "--channel":
+			v, err := need()
+			if err != nil {
+				return opts, nil, err
+			}
+			opts.channel = v
+		case strings.HasPrefix(a, "--channel="):
+			opts.channel = strings.TrimPrefix(a, "--channel=")
+		case a == "--listen":
+			v, err := need()
+			if err != nil {
+				return opts, nil, err
+			}
+			opts.listen = v
+		case strings.HasPrefix(a, "--listen="):
+			opts.listen = strings.TrimPrefix(a, "--listen=")
+		case a == "--session":
+			v, err := need()
+			if err != nil {
+				return opts, nil, err
+			}
+			opts.session = v
+		case strings.HasPrefix(a, "--session="):
+			opts.session = strings.TrimPrefix(a, "--session=")
+		case a == "--game-dir":
+			v, err := need()
+			if err != nil {
+				return opts, nil, err
+			}
+			opts.gameDir = v
+		case strings.HasPrefix(a, "--"):
+			return opts, nil, fmt.Errorf("unknown flag %s", a)
+		default:
+			rest = append(rest, a)
+		}
+	}
+	return opts, rest, nil
+}
+
+func printUsage(w io.Writer) {
+	fmt.Fprint(w, `sclog — unofficial Star Citizen log parser and session tracker (read-only)
+
+Usage:
+  sclog                         Open the native desktop window
+  sclog gui                     Open the native desktop window
+  sclog sessions [--since 7d] [--day YYYY-MM-DD] [--json]
+  sclog trades [--day YYYY-MM-DD] [--session ID] [--json]
+  sclog missions [--status completed|abandoned|failed|accepted] [--json]
+  sclog servers [--json]
+  sclog status [--json]
+  sclog watch [--json]
+  sclog import [dir]
+  sclog serve [--listen 127.0.0.1:8787]
+  sclog find [--json]
+
+Global flags:
+  --game-dir PATH   Override the configured game channel folder
+  --json            Machine-readable output
+  --help            Show this help
+
+Exit codes: 0 success, 1 error, 2 usage
+`)
+}
+
+func cmdSessions(a *app.App, opts options) int {
+	list, err := a.Sessions(opts.since, opts.day, opts.channel)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return ExitError
+	}
+	if opts.json {
+		return writeJSON(list)
+	}
+	w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
+	fmt.Fprintln(w, "START\tDURATION\tVERSION\tENDED\tSHARDS\tTRADES\tMISSIONS\tID")
+	for _, s := range list {
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%d\t%d\t%d\t%s\n",
+			localStamp(s), parser.FormatDuration(s.DurationSec), parser.DisplayVersion(&s), s.Ended,
+			len(s.Shards), len(s.Trades), len(s.Missions), s.ID)
+	}
+	w.Flush()
+	return ExitOK
+}
+
+func cmdTrades(a *app.App, opts options) int {
+	list, err := a.Sessions(opts.since, opts.day, opts.channel)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return ExitError
+	}
+	if opts.session != "" {
+		filtered := list[:0]
+		for _, s := range list {
+			if s.ID == opts.session {
+				filtered = append(filtered, s)
+			}
+		}
+		list = filtered
+	}
+	rows := query.Trades(list)
+	pnlDay := query.PnLByDay(list)
+	pnlSess := query.PnLBySession(list)
+	if opts.json {
+		return writeJSON(map[string]any{
+			"trades":         rows,
+			"pnl_by_day":     pnlDay,
+			"pnl_by_session": pnlSess,
+		})
+	}
+	w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
+	fmt.Fprintln(w, "TIME\tSIDE\tCOMMODITY\tSCU\tAUEC\tLOCATION\tDAY")
+	for _, t := range rows {
+		fmt.Fprintf(w, "%s\t%s\t%s\t%.2f\t%d\t%s\t%s\n",
+			t.At.UTC().Format(time.RFC3339), t.Side, t.Commodity, t.SCU, t.AUEC, t.Location, t.Day)
+	}
+	w.Flush()
+	fmt.Println()
+	fmt.Println("P&L by day")
+	for _, g := range pnlDay {
+		fmt.Printf("  %s  cost %d  sale %d  profit %d  %.0f aUEC/h\n", g.Day, g.Cost, g.Sale, g.Profit, g.AUECPerHour)
+		for _, c := range g.Commodities {
+			fmt.Printf("    %s  buy %.0f SCU / %d  sell %.0f SCU / %d  profit %d  margin %.1f%%  %.0f /SCU\n",
+				c.Commodity, c.BuySCU, c.Cost, c.SellSCU, c.Sale, c.Profit, c.Margin*100, c.ProfitPerSCU)
+		}
+	}
+	return ExitOK
+}
+
+func cmdMissions(a *app.App, opts options) int {
+	list, err := a.Sessions(opts.since, opts.day, opts.channel)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return ExitError
+	}
+	rows := query.Missions(list, opts.status)
+	if opts.json {
+		return writeJSON(rows)
+	}
+	w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
+	fmt.Fprintln(w, "ACCEPTED\tSTATUS\tREWARD\tTITLE")
+	for _, m := range rows {
+		fmt.Fprintf(w, "%s\t%s\t%d\t%s\n", m.AcceptedAt.UTC().Format(time.RFC3339), m.Status, m.RewardAUEC, m.Title)
+	}
+	w.Flush()
+	return ExitOK
+}
+
+func cmdServers(a *app.App, opts options) int {
+	list, err := a.Sessions(opts.since, opts.day, opts.channel)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return ExitError
+	}
+	servers := query.Servers(list)
+	regions := query.Regions(list)
+	if opts.json {
+		return writeJSON(map[string]any{"servers": servers, "regions": regions})
+	}
+	w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
+	fmt.Fprintln(w, "SHARD\tREGION\tJOINS\tREUSE\tTIME")
+	for _, s := range servers {
+		fmt.Fprintf(w, "%s\t%s\t%d\t%d\t%s\n", s.Shard, s.RegionName, s.Joins, s.ReuseCount, parser.FormatDuration(s.TotalSec))
+	}
+	w.Flush()
+	fmt.Println()
+	fmt.Println("Regions")
+	for _, r := range regions {
+		fmt.Printf("  %s  joins %d  reuse %d  %s\n", r.RegionName, r.Joins, r.ReuseCount, parser.FormatDuration(r.TotalSec))
+	}
+	return ExitOK
+}
+
+func cmdStatus(a *app.App, opts options) int {
+	a.StartLive()
+	st := a.Status()
+	if opts.json {
+		return writeJSON(st)
+	}
+	fmt.Printf("game_running: %v\n", st.GameRunning)
+	fmt.Printf("channel: %s\n", st.Channel)
+	fmt.Printf("game_dir: %s\n", st.GameDir)
+	fmt.Printf("session: %s\n", st.SessionID)
+	fmt.Printf("shard: %s\n", st.CurrentShard)
+	fmt.Printf("last_played: %s\n", st.LastPlayed)
+	fmt.Printf("session_pnl: profit %d  cost %d  sale %d\n", st.SessionPnL.Profit, st.SessionPnL.Cost, st.SessionPnL.Sale)
+	fmt.Printf("telemetry: %s\n", st.Telemetry.Status)
+	return ExitOK
+}
+
+func cmdWatch(a *app.App, opts options) int {
+	a.StartLive()
+	enc := json.NewEncoder(os.Stdout)
+	tick := time.NewTicker(2 * time.Second)
+	defer tick.Stop()
+	emit := func(ev parser.Event) {
+		if opts.json {
+			_ = enc.Encode(ev)
+			return
+		}
+		fmt.Printf("%s %s %s\n", ev.At.Format(time.RFC3339), ev.Type, ev.SessionID)
+	}
+	emit(parser.Event{Type: "status", At: time.Now().UTC(), Payload: a.Status()})
+	for {
+		select {
+		case ev := <-a.Events:
+			emit(ev)
+		case <-tick.C:
+			emit(parser.Event{Type: "status", At: time.Now().UTC(), Payload: a.Status()})
+		}
+	}
+}
+
+func cmdImport(a *app.App, path string) int {
+	n, err := a.Import(path)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return ExitError
+	}
+	fmt.Printf("imported %d log file(s)\n", n)
+	return ExitOK
+}
+
+func cmdFind(opts options) int {
+	// imported lazily via app to keep find in one place
+	return runFind(opts)
+}
+
+func writeJSON(v any) int {
+	enc := json.NewEncoder(os.Stdout)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(v); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return ExitError
+	}
+	return ExitOK
+}
+
+func localStamp(s parser.Session) string {
+	return parser.LocalTime(s.StartedAt, s.LocalOffset).Format("2006-01-02 15:04")
+}

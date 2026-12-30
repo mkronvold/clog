@@ -1,0 +1,221 @@
+<2026-12-26T03:33:02.308Z> BackupNameAttachment=" Build(13486822) 25 Dec 26 (21 32 55)"  -- used by backup system
+<2026-12-26T03:33:02.308Z> Log started on Sat Dec 26 03:33:02 2026
+<2026-12-26T03:33:02.308Z> Built on Dec 22 2026 16:55:41
+<2026-12-26T03:33:02.308Z> Running 64 bit version
+<2026-12-26T03:33:02.308Z> Executable: C:\Games\Roberts Space Industries\StarCitizen\LIVE\Bin64\StarCitizen.exe
+<2026-12-26T03:33:02.308Z> FileVersion: 5.0.205.51942
+<2026-12-26T03:33:02.308Z> ProductVersion: 5.0.205.51942
+<2026-12-26T03:33:02.308Z> Using Microsoft (tm) C++ Standard Library implementation
+<2026-12-26T03:33:02.308Z> Host CPU: Intel(R) Core(TM) i9-14900K
+<2026-12-26T03:33:02.308Z> Logical CPU Count: 32
+<2026-12-26T03:33:02.308Z> [Trace] Environment:   PUB
+<2026-12-26T03:33:02.308Z> [Trace] Elastic:       https://cedar.rsi.global/app/discover
+<2026-12-26T03:33:02.308Z> [Trace] @session:      '00000000-0000-4000-8000-000000000015'
+<2026-12-26T03:33:02.308Z> [Trace] @env_session:  'pub-sc-alpha-500-13459838'
+<2026-12-26T03:33:02.308Z> [Trace] @host_session: 'local_shard'
+<2026-12-26T03:33:02.308Z> [Trace] Instance-Logs: https://cedar.rsi.global/app/discover#/?_g=(filters:!(),refreshInterval:(pause:!t,value:0),time:(from:'2026-12-26T03:32:47.308Z',to:'2026-12-27T03:33:02.308Z'))&_a=(columns:!('@msg_idx',severity,'@product',tags,event,message),filters:!(('$state':(store:appState),meta:(alias:!n,disabled:!f,key:'@env_session',negate:!f,params:(query:'pub-sc-alpha-500-13459838'),type:phrase),query:(match_phrase:('@env_session':'pub-sc-alpha-500-13459838'))),('$state':(store:appState),meta:(alias:!n,disabled:!f,key:'@host_session',negate:!f,params:(query:'local_shard'),type:phrase),query:(match_phrase:('@host_session':'local_shard'))),('$state':(store:appState),meta:(alias:!n,disabled:!f,key:'@session',negate:!f,params:(query:'00000000-0000-4000-8000-000000000015'),type:phrase),query:(match_phrase:('@session':'00000000-0000-4000-8000-000000000015')))),grid:(columns:('@msg_idx':(width:75.33333333333331),'@product':(width:111.63333333333333),event:(width:252.4666666666667),severity:(width:84.13333333333333),tags:(width:243.9666666666667))),interval:auto,query:(language:kuery,query:''),sort:!(!('@timestamp',desc),!('@msg_idx',desc)))
+<2026-12-26T03:33:02.310Z> ===============================================================
+<2026-12-26T03:33:02.310Z>  Startup Arguments 
+<2026-12-26T03:33:02.310Z> ===============================================================
+<2026-12-26T03:33:02.310Z> [Notice] <Startup Settings> 10 settings set: [Team_OnlineTech][System][Initialization]
+<2026-12-26T03:33:02.310Z>    [Cmdline  ] --client-login-show-dialog=0
+<2026-12-26T03:33:02.310Z>    [Cmdline  ] --system-trace-service-enabled=true
+<2026-12-26T03:33:02.310Z>    [Cmdline  ] --system-trace-env-id='pub-sc-alpha-500-13459838'
+<2026-12-26T03:33:02.310Z>    [Cmdline  ] --services-config-enabled=true
+<2026-12-26T03:33:02.310Z>    [Cmdline  ] --grpc-client-endpoint-override='https://pub-sc-alpha-500-13459838.test1.cloudimperiumgames.com:443'
+<2026-12-26T03:33:02.310Z>    [Cmdline  ] --grpc-client-use-native-dns-resolver=true
+<2026-12-26T03:33:02.310Z>    [User CFG ] server.game.telemetry.enabled=true
+<2026-12-26T03:33:02.310Z>    [User CFG ] server.game.telemetry.trigger.actions.enabled=true
+<2026-12-26T03:33:02.310Z>    [User CFG ] server.game.telemetry.debug.displayinfo=true
+<2026-12-26T03:33:02.310Z>    [Cmdline* ] --envtag='PUB'
+<2026-12-26T03:33:02.310Z> [Notice] <Legacy Arguments Used> 1 legacy commandline arguments used in user.cfg(): [Team_OnlineTech][System][Initialization]
+<2026-12-26T03:33:02.310Z>    -envtag (Please use '--system-startup-env-tag' instead)
+<2026-12-26T03:33:02.310Z> ===============================================================
+<2026-12-26T03:33:02.344Z> [Notice] <CreateChannel> Opening channel for 'sc.external.services.configuration.v1.ConfigService' to endpoint pub-sc-alpha-500-13459838.test1.cloudimperiumgames.com:443 (transport security: 1) [Team_OnlineTech][gRPC]
+<2026-12-26T03:33:02.344Z>    grpc.primary_user_agent=grpc-c++/1.49.2
+<2026-12-26T03:33:02.620Z> [Notice] <Stream started> Result: OK(0) [Team_OnlineTech][CigTrace]
+<2026-12-26T03:33:02.620Z> Windows 10 64 bit (build 10.0.26300)
+<2026-12-26T03:33:02.624Z> System language: English
+<2026-12-26T03:33:02.624Z> Windows Directory: "C:\WINDOWS"
+<2026-12-26T03:33:02.624Z> Local time is 21:33:02 12/25/26, system running for 7141 minutes
+<2026-12-26T03:33:02.624Z> 196292MB physical memory installed, 133079MB available, 32 percent of memory in use
+<2026-12-26T03:33:02.624Z> 1148MB working set, 1722MB commit size (3259MB peak), 158368MB left to commit (255684MB system wide commit limit)
+<2026-12-26T03:33:02.624Z> Current display mode is 5120x2160x32
+<2026-12-26T03:33:02.630Z> IBM enhanced (101/102-key) keyboard and 16+ button mouse installed
+<2026-12-26T03:33:02.631Z> Stream Engine Initialization
+<2026-12-26T03:33:02.631Z> Branch: sc-alpha-5.0.0
+<2026-12-26T03:33:02.631Z> BuildDateStamp: Tue Dec 22 2026
+<2026-12-26T03:33:02.631Z> Tag: public
+<2026-12-26T03:33:02.631Z> Changelist: 13486822
+<2026-12-26T03:33:02.631Z> ShelveCL: 0
+<2026-12-26T03:33:02.710Z> [Audio] Wwise Init : Output Buffer (1024 x 4) : API=WASAPI
+<2026-12-26T03:33:03.384Z> - NVIDIA GeForce RTX 4090 (vendor = 0x10de, device = 0x2684)
+<2026-12-26T03:33:03.384Z>   - Adapter index: 0
+<2026-12-26T03:33:03.384Z>   - Dedicated video memory: 24138 MB
+<2026-12-26T03:33:03.384Z>   - Feature level: DX11.1 (SM 5.0)
+<2026-12-26T03:33:03.384Z>   - Suitable rendering device: yes
+<2026-12-26T03:33:03.447Z> - Microsoft Basic Render Driver (vendor = 0x1414, device = 0x008c)
+<2026-12-26T03:33:03.447Z>   - Adapter index: 1
+<2026-12-26T03:33:03.447Z>   - Dedicated video memory: 0 MB
+<2026-12-26T03:33:03.447Z>   - Feature level: DX11.1 (SM 5.0)
+<2026-12-26T03:33:04.270Z> Loaded Vulkan DLL from: C:\WINDOWS\SYSTEM32\vulkan-1.dll
+<2026-12-26T03:33:04.305Z> [PSOCacheGen] Loaded PSOCache (203343 entries)(0.079s)
+[PSOCacheGen] 97 duplicated entries
+<2026-12-26T03:33:04.760Z> GPU benchmark: 11.88 ms (Adapter index: 0)
+<2026-12-26T03:33:05.418Z> Performance Index: 440.44 (CPU), 867.27 (GPU)
+<2026-12-26T03:33:05.513Z> [VKPSOCache] Loaded cache (1130.27mb)(0.589s)
+<2026-12-26T03:33:05.580Z> GPUCount: 1
+<2026-12-26T03:33:05.580Z> GPU: Vendor = NVIDIA
+<2026-12-26T03:33:05.580Z> GPU: DedicatedVidMemMB = 23370
+<2026-12-26T03:33:05.580Z> GPU: NVidia-Surround or AMD-Eyefinity = Disabled
+<2026-12-26T03:33:06.297Z> [Notice] <CDisciplineServiceExternal::Init> Initialize Discipline Service; Spawning Thread [Team_GameSec][AntiCheat][EAC]
+<2026-12-26T03:33:06.300Z> [Notice] <Hostname> Name: test-pc, Hostname: test-pc [Team_Network][Gateway]
+<2026-12-26T03:33:06.306Z> [Notice] <CDisciplineServiceExternal::Init> Init phase 1 [Team_GameSec][AntiCheat][EAC]
+<2026-12-26T03:33:12.205Z> [Notice] <AccountLoginCharacterStatus> Received a character status update message with the following characters: [Team_GameServices][Login]
+<2026-12-26T03:33:12.205Z> [Notice] <AccountLoginCharacterStatus_Character> Character: createdAt 1797645709407 - updatedAt 1797992093412 - geid 100000000001 - accountId 1000001 - name TestPilot - state STATE_CURRENT [Team_GameServices][Login]
+<2026-12-26T03:33:12.205Z> [Notice] <LoginCompleted> LoginCompleted message [Team_GameServices][Login]
+<2026-12-26T03:33:17.450Z> Requesting game mode Frontend_Main/SC_Frontend
+<2026-12-26T03:33:17.450Z> Triggering level load (was NOT previously in megamap)
+<2026-12-26T03:33:17.450Z> [CSessionManager::RequestFrontEnd] Restored!
+<2026-12-26T03:33:17.662Z> [CVARS]: [CHANGED] CXConsole::LoadConfigVar(): variable [p_force_sync] is marked [Not Whitelisted] with a value of [1]; config file attempting to change to [1] - IGNORING
+<2026-12-26T03:33:17.663Z> [Notice] <Expect Incoming Connection> session=0000000000000001 node_id=00000000-0000-4000-8000-000000000002 nickname="TestPilot" playerGEID=100000000001 [Team_Network][Network][Gateway]
+<2026-12-26T03:33:17.663Z> [Notice] <Nub ConnectTo> Connection requested to: <local>:12300 [Team_Network][Network][Gateway][Connection]
+<2026-12-26T03:33:17.663Z> [Notice] <Channel Created> map="megamap" gamerules="SC_Frontend" hostType="Replicant" remoteAddr=<local>:12300 localAddr=<local>:16 connection={1, 0} session=0000000000000001 node_id=00000000-0000-4000-8000-000000000002 nickname="TestPilot" playerGEID=100000000001 uptime_secs=0.000005 [Team_Network][Network][Gateway]
+<2026-12-26T03:33:17.663Z> [Notice] <ContextEstablisher Model Change State> The Model is changing state meaning views must update their model state. oldState=0 newState=0 localState=0 remoteState=0 modelState=0 ViewName="Replicant <local>:12300" connection={1, 0} node_id=00000000-0000-4000-8000-000000000002 local_node_id=00000000-0000-4000-8000-000000000002 playerGEID=100000000001 localHostType=GameClient remoteHostType=Replicant sessionId="0000000000000001" [Team_Network][Network][Replication][Loading][Persistence]
+<2026-12-26T03:33:17.664Z> [Notice] <Channel Created> map="megamap" gamerules="SC_Frontend" hostType="GameClient" remoteAddr=<local>:16 localAddr=<local>:12300 connection={2, 0} session=0000000000000001 node_id=00000000-0000-4000-8000-000000000002 nickname="TestPilot" playerGEID=100000000001 uptime_secs=0.000010 [Team_Network][Network][Gateway]
+<2026-12-26T03:33:17.664Z> [Notice] <ContextEstablisher Model Change State> The Model is changing state meaning views must update their model state. oldState=0 newState=0 localState=0 remoteState=0 modelState=0 ViewName="GameClient <local>:16" connection={2, 0} node_id=00000000-0000-4000-8000-000000000002 local_node_id=00000000-0000-4000-8000-000000000002 playerGEID=100000000001 localHostType=Replicant remoteHostType=GameClient sessionId="0000000000000001" [Team_Network][Network][Replication][Loading][Persistence]
+<2026-12-26T03:33:17.668Z> [Notice] <Channel Connection Complete> map="megamap" gamerules="SC_Frontend" hostType="GameClient" remoteAddr=<local>:16 localAddr=<local>:12300 connection={2, 0} session=0000000000000001 node_id=00000000-0000-4000-8000-000000000002 nickname="TestPilot" playerGEID=100000000001 uptime_secs=0.003868 [Team_Network][Network][Gateway]
+<2026-12-26T03:33:17.678Z> [Notice] <CContextEstablisherStart> Starting 'CReplicationModel' Context Establisher [Team_Network][Network][Replication][Loading]
+<2026-12-26T03:33:17.679Z> [Notice] <ReuseChannel> Reusing channel for 'sc.external.services.rtc.v1.RTCService' to endpoint pub-sc-alpha-500-13459838.test1.cloudimperiumgames.com:443 (transport security: 1) [Team_OnlineTech][gRPC]
+<2026-12-26T03:33:17.681Z> [Notice] <Channel Connection Complete> map="megamap" gamerules="SC_Frontend" hostType="Replicant" remoteAddr=<local>:12300 localAddr=<local>:16 connection={1, 0} session=0000000000000001 node_id=00000000-0000-4000-8000-000000000002 nickname="TestPilot" playerGEID=100000000001 uptime_secs=0.019070 [Team_Network][Network][Gateway]
+<2026-12-26T03:33:17.698Z> [Notice] <ContextEstablisherTaskFinished> establisher="Network" message="CET completed" taskname="WaitForConnectionEstablished" state=eCVS_Initial(0) status="Finished" runningTime=-0.001292 timeoutOffset=0.020826 numRuns=2 map="megamap" gamerules="SC_Frontend" sessionId="0000000000000001" [Team_Network][Network][Replication][Loading][Persistence]
+<2026-12-26T03:33:19.865Z> [Notice] <CContextEstablisherStepStart> Starting CET 'LoadingComplete' Context Establisher. TraceID: d78b9e4aac6c86408ea1f795007dd543 [Team_Network][Network][Replication][Loading]
+<2026-12-26T03:33:19.865Z> Level load completed
+<2026-12-26T03:33:19.865Z> [Notice] <ContextEstablisherTaskFinished> establisher="CReplicationModel" message="CET completed" taskname="LoadingComplete" state=eCVS_InGame(17) status="Finished" runningTime=0.000536 timeoutOffset=0.000000 numRuns=1 map="megamap" gamerules="SC_Frontend" sessionId="0000000000000002-0000-4000-8000-000000000015" [Team_Network][Network][Replication][Loading][Persistence]
+<2026-12-26T03:33:19.867Z> [Notice] <Context Establisher Done> establisher="Network" runningTime=2.188006 map="megamap" gamerules="SC_Frontend" sessionId="0000000000000001" [Team_Network][Network][Replication][Loading][Persistence]
+<2026-12-26T03:33:19.914Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=60.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-26T03:33:19.915Z> PHYSICS INSTANCE STATS BEGIN 1
+<2026-12-26T03:33:32.230Z> [+] [CIG] {Join PU} [0] id[00000000-0000-4000-8000-000000000016] status[1] port[64302]
+<2026-12-26T03:33:32.230Z> [Notice] <Join PU> address[203.0.113.4] port[64302] shard[pub_use1b_13459838_090] locationId[-281470681677823] [Team_GameServices][GIM][Matchmaking]
+<2026-12-26T03:33:32.230Z> [CSessionManager::ConnectCmd] Connect started!
+<2026-12-26T03:33:32.251Z> [Notice] <Channel Disconnected> cause=30076 reason="DisconnectLight" frame=692 isRemote=0 viewState=eCVS_InGame map="megamap" gamerules="SC_Frontend" hostType="Replicant" remoteAddr=<local>:12300 localAddr=<local>:16 connection={1, 0} session=0000000000000001 node_id=00000000-0000-4000-8000-000000000002 nickname="TestPilot" playerGEID=100000000001 uptime_secs=14.588054 [Team_Network][Network][Gateway][Disconnection]
+<2026-12-26T03:33:32.251Z> [Notice] <Channel Disconnected> cause=30076 reason="DisconnectLight" frame=692 isRemote=0 viewState=eCVS_InGame map="megamap" gamerules="SC_Frontend" hostType="GameClient" remoteAddr=<local>:16 localAddr=<local>:12300 connection={2, 0} session=0000000000000001 node_id=00000000-0000-4000-8000-000000000002 nickname="TestPilot" playerGEID=100000000001 uptime_secs=14.586726 [Team_Network][Network][Gateway][Disconnection]
+<2026-12-26T03:33:32.251Z> [Notice] <Session Manager [Request Connect]> Connecting 203.0.113.4:64302! [Team_Network][Network][Connection]
+<2026-12-26T03:33:32.257Z> [Notice] <Nub ConnectTo> Connection requested to: 203.0.113.4:64302 [Team_Network][Network][Gateway][Connection]
+<2026-12-26T03:33:32.257Z> [Notice] <Channel Created> map="megamap" gamerules="SC_Frontend" hostType="Replicant" remoteAddr=203.0.113.4:64302 localAddr=0.0.0.0:64090 connection={3, 0} session=0000000000000001 node_id=00000000-0000-4000-8000-000000000004 nickname="TestPilot" playerGEID=100000000001 uptime_secs=0.000003 [Team_Network][Network][Gateway]
+<2026-12-26T03:33:32.258Z> [Notice] <ContextEstablisher Model Change State> The Model is changing state meaning views must update their model state. oldState=0 newState=0 localState=0 remoteState=0 modelState=0 ViewName="Replicant 203.0.113.4:64302" connection={3, 0} node_id=00000000-0000-4000-8000-000000000004 local_node_id=00000000-0000-4000-8000-000000000017 playerGEID=100000000001 localHostType=GameClient remoteHostType=Replicant sessionId="0000000000000001" [Team_Network][Network][Replication][Loading][Persistence]
+<2026-12-26T03:33:32.259Z> [Notice] <Channel Process Disconnection> cause=30076 reason="DisconnectLight" frame=692 isRemote=0 map="megamap" gamerules="SC_Frontend" hostType="Replicant" remoteAddr=<local>:12300 localAddr=<local>:16 connection={1, 0} session=0000000000000001 node_id=00000000-0000-4000-8000-000000000002 nickname="TestPilot" playerGEID=100000000001 uptime_secs=14.596103 [Team_Network][Network][Gateway][Disconnection]
+<2026-12-26T03:33:32.259Z> [Notice] <Channel Process Disconnection> cause=30076 reason="DisconnectLight" frame=692 isRemote=0 map="megamap" gamerules="SC_Frontend" hostType="GameClient" remoteAddr=<local>:16 localAddr=<local>:12300 connection={2, 0} session=0000000000000001 node_id=00000000-0000-4000-8000-000000000002 nickname="TestPilot" playerGEID=100000000001 uptime_secs=14.594753 [Team_Network][Network][Gateway][Disconnection]
+<2026-12-26T03:33:32.259Z> [Notice] <CContextEstablisherStart> Starting 'CReplicationModel' Context Establisher [Team_Network][Network][Replication][Loading]
+<2026-12-26T03:33:32.259Z> [EntitySystem] CEntitySystem::OnPlayerDisconnect() failed to find a player with EntityID=100000000001 to remove from game! ConnID={2, 0} -- EntityId with matching Connection index and salt=100000000001
+<2026-12-26T03:33:32.259Z> [Notice] <Channel Destroyed> map="megamap" gamerules="SC_Frontend" hostType="Replicant" remoteAddr=<local>:12300 localAddr=<local>:16 connection={1, 0} session=0000000000000001 node_id=00000000-0000-4000-8000-000000000002 nickname="TestPilot" playerGEID=100000000001 uptime_secs=14.596629 [Team_Network][Network][Gateway]
+<2026-12-26T03:33:32.259Z> [Notice] <Channel Destroyed> map="megamap" gamerules="SC_Frontend" hostType="GameClient" remoteAddr=<local>:16 localAddr=<local>:12300 connection={2, 0} session=0000000000000001 node_id=00000000-0000-4000-8000-000000000002 nickname="TestPilot" playerGEID=100000000001 uptime_secs=14.595227 [Team_Network][Network][Gateway]
+<2026-12-26T03:33:32.272Z> [Notice] <ContextEstablisherTaskFinished> establisher="CReplicationModel" message="CET completed" taskname="WaitForPopups" state=eCVS_Initial(0) status="Finished" runningTime=0.012707 timeoutOffset=0.000000 numRuns=2 map="megamap" gamerules="SC_Frontend" sessionId="0000000000000002-0000-4000-8000-000000000015" [Team_Network][Network][Replication][Loading][Persistence]
+<2026-12-26T03:33:32.272Z> [Notice] <CContextEstablisherStepStart> Starting CET 'ModelWaitForViews' Context Establisher. TraceID: c09ffda780f62d4c8a96d0f9f68ad3d1 [Team_Network][Network][Replication][Loading]
+<2026-12-26T03:33:32.321Z> [Notice] <Channel Connection Complete> map="megamap" gamerules="SC_Frontend" hostType="Replicant" remoteAddr=203.0.113.4:64302 localAddr=0.0.0.0:64090 connection={3, 0} session=0000000000000001 node_id=00000000-0000-4000-8000-000000000004 nickname="TestPilot" playerGEID=100000000001 uptime_secs=0.063401 [Team_Network][Network][Gateway]
+<2026-12-26T03:33:32.334Z> [Notice] <ContextEstablisherTaskFinished> establisher="Network" message="CET completed" taskname="WaitForConnectionEstablished" state=eCVS_Initial(0) status="Finished" runningTime=0.075166 timeoutOffset=0.000000 numRuns=5 map="megamap" gamerules="SC_Frontend" sessionId="0000000000000001" [Team_Network][Network][Replication][Loading][Persistence]
+<2026-12-26T03:33:32.584Z> [Notice] <ContextEstablisher State Change Delivery Result> Received a delivery notification for a remote state change. delivered=1 oldState=1 newState=2 localState=3 remoteState=3 modelState=3 ViewName="Replicant 203.0.113.4:64302" connection={3, 0} node_id=00000000-0000-4000-8000-000000000018 local_node_id=00000000-0000-4000-8000-000000000002 playerGEID=100000000001 localHostType=GameClient remoteHostType=Replicant sessionId="0000000000000001" [Team_Network][Network][Replication][Loading][Protocol][Send]
+<2026-12-26T03:33:32.617Z> [Notice] <Update Shard Id> New Shard Id: pub_use1b_13459838_090. Old Shard Id [Team_OnlineTech][Telemetry][Services]
+<2026-12-26T03:33:32.617Z> [Notice] <ReuseChannel> Reusing channel for 'sc.external.services.configuration.v1.ConfigService' to endpoint pub-sc-alpha-500-13459838.test1.cloudimperiumgames.com:443 (transport security: 1) [Team_OnlineTech][gRPC]
+<2026-12-26T03:45:09.001Z> [Notice] <CObjectiveMarkerComponent::OnMarkerInfoChanged> MissionObjectiveMarker_5541[5541] - Marker entity not yet initialized [Team_MissionFeatures][Missions]
+<2026-12-26T03:45:09.006Z> [Notice] <SHUDEvent_OnNotification> Added notification "Contract Accepted:  Exciting New Opportunities with Foxwell Enforcement <EM4>[100 Rep]</EM4>: " [5] to queue. New queue size: 1, MissionId: [00000000-0000-4000-8000-000000000019], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]
+<2026-12-26T03:45:09.006Z>    "Contract Accepted:  Exciting New Opportunities with Foxwell Enforcement <EM4>[100 Rep]</EM4>: " [5]
+<2026-12-26T03:45:09.006Z> [Notice] <SHUDEvent_OnCommsNotification> TestPilot[100000000001] - CSCLocalPlayerNotifications::HandleComponentEvent - Adding CommsNotification [00000000-0000-4000-8000-000000000020] to queue [Team_CoreGameplayFeatures][Missions][Comms]
+<2026-12-26T03:45:09.006Z> [Notice] <SHUDEvent_OnNotification> Added notification "New Objective: Go to MT DataCenter L8P-JUC-8: " [6] to queue. New queue size: 2, MissionId: [00000000-0000-4000-8000-000000000019], ObjectiveId: [00000000-0000-4000-8000-000000000021] [Team_CoreGameplayFeatures][Missions][Comms]
+<2026-12-26T03:45:09.006Z>    "Contract Accepted:  Exciting New Opportunities with Foxwell Enforcement <EM4>[100 Rep]</EM4>: " [5]
+<2026-12-26T03:45:09.006Z>    "New Objective: Go to MT DataCenter L8P-JUC-8: " [6]
+<2026-12-26T03:45:09.011Z> [Notice] <UpdateNotificationItem> Notification "Contract Accepted:  Exciting New Opportunities with Foxwell Enforcement <EM4>[100 Rep]</EM4>: " [5], Action: Next [Team_CoreGameplayFeatures][Missions][Comms]
+<2026-12-26T03:45:09.030Z> [Notice] <CObjectiveMarkerComponent::RWES> MissionObjectiveMarker_5541[5541] - ObjectiveMarker streamed in [Team_MissionFeatures][Missions]
+<2026-12-26T03:45:09.117Z> [Notice] <CObjectiveMarkerComponent::AddToPlayerDataBank> MissionObjectiveMarker_5541[5541] - Added to DataBank of Player: TestPilot[100000000001] - ZonePos: x: -86563.453194, y: 218559.986550, z: -972069.793890, missionId[00000000-0000-4000-8000-000000000019], objectiveId[00000000-0000-4000-8000-000000000021] [Team_MissionFeatures][Missions]
+<2026-12-26T03:45:14.012Z> [Notice] <UpdateNotificationItem> Notification "Contract Accepted:  Exciting New Opportunities with Foxwell Enforcement <EM4>[100 Rep]</EM4>: " [5], Action: StartFade [Team_CoreGameplayFeatures][Missions][Comms]
+<2026-12-26T03:45:15.011Z> [Notice] <UpdateNotificationItem> Notification "Contract Accepted:  Exciting New Opportunities with Foxwell Enforcement <EM4>[100 Rep]</EM4>: " [5], Action: Remove [Team_CoreGameplayFeatures][Missions][Comms]
+<2026-12-26T03:45:15.037Z> [Notice] <UpdateNotificationItem> Notification "New Objective: Go to MT DataCenter L8P-JUC-8: " [6], Action: Next [Team_CoreGameplayFeatures][Missions][Comms]
+<2026-12-26T03:58:12.070Z> [Notice] <ObjectiveUpserted> Received ObjectiveUpserted push message for: mission_id 00000000-0000-4000-8000-000000000019 - objective_id phase_6eb82a43-1d38-4135-9acd-1e89b8d6e180 - state MISSION_OBJECTIVE_STATE_COMPLETED - created 0 - flags=Hidden|HiddenInUI|SilentUpdates|IgnoredForInheritedVisibility|OverallPhase| [Team_GameServices][Missions]
+<2026-12-26T03:58:12.070Z> [Notice] <MissionEnded> Received MissionEnded push message for: mission_id 00000000-0000-4000-8000-000000000019 - mission_state MISSION_STATE_COMPLETED [Team_GameServices][Missions]
+<2026-12-26T03:58:12.070Z> [Notice] <EndMission> Ending mission for player. MissionId[00000000-0000-4000-8000-000000000019] Player[TestPilot] PlayerId[100000000001] CompletionType[Complete] Reason[Mission Ended] [Team_MissionFeatures][Missions]
+<2026-12-26T03:58:12.073Z> [Notice] <CObjectiveMarkerComponent::UFES> MissionObjectiveMarker_5541[5541] - ObjectiveMarker streaming out [Team_MissionFeatures][Missions]
+<2026-12-26T04:04:49.186Z> [Notice] <CObjectiveMarkerComponent::OnMarkerInfoChanged> MissionObjectiveMarker_11545[11545] - Marker entity not yet initialized [Team_MissionFeatures][Missions]
+<2026-12-26T04:04:49.190Z> [Notice] <SHUDEvent_OnNotification> Added notification "Contract Accepted:  Still Looking for Work? <EM4>[100 Rep] [BP]</EM4> (XP +100) <EM4>(BP)</EM4>: " [18] to queue. New queue size: 1, MissionId: [00000000-0000-4000-8000-000000000022], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]
+<2026-12-26T04:04:49.190Z>    "Contract Accepted:  Still Looking for Work? <EM4>[100 Rep] [BP]</EM4> (XP +100) <EM4>(BP)</EM4>: " [18]
+<2026-12-26T04:04:49.190Z> [Notice] <SHUDEvent_OnCommsNotification> TestPilot[100000000001] - CSCLocalPlayerNotifications::HandleComponentEvent - Adding CommsNotification [00000000-0000-4000-8000-000000000020] to queue [Team_CoreGameplayFeatures][Missions][Comms]
+<2026-12-26T04:04:49.190Z> [Notice] <SHUDEvent_OnNotification> Added notification "New Objective: Go to Shubin Processing Facility SPMC-14: " [19] to queue. New queue size: 2, MissionId: [00000000-0000-4000-8000-000000000022], ObjectiveId: [00000000-0000-4000-8000-000000000023] [Team_CoreGameplayFeatures][Missions][Comms]
+<2026-12-26T04:04:49.190Z>    "Contract Accepted:  Still Looking for Work? <EM4>[100 Rep] [BP]</EM4> (XP +100) <EM4>(BP)</EM4>: " [18]
+<2026-12-26T04:04:49.190Z>    "New Objective: Go to Shubin Processing Facility SPMC-14: " [19]
+<2026-12-26T04:04:49.193Z> [Notice] <UpdateNotificationItem> Notification "Contract Accepted:  Still Looking for Work? <EM4>[100 Rep] [BP]</EM4> (XP +100) <EM4>(BP)</EM4>: " [18], Action: Next [Team_CoreGameplayFeatures][Missions][Comms]
+<2026-12-26T04:04:49.210Z> [Notice] <CObjectiveMarkerComponent::RWES> MissionObjectiveMarker_11545[11545] - ObjectiveMarker streamed in [Team_MissionFeatures][Missions]
+<2026-12-26T04:04:53.996Z> [Notice] <PlayerJoined> Received PlayerJoined push message for: mission_id 00000000-0000-4000-8000-000000000022 - player_id 203240367863 [Team_GameServices][Missions]
+<2026-12-26T04:04:54.202Z> [Notice] <UpdateNotificationItem> Notification "Contract Accepted:  Still Looking for Work? <EM4>[100 Rep] [BP]</EM4> (XP +100) <EM4>(BP)</EM4>: " [18], Action: StartFade [Team_CoreGameplayFeatures][Missions][Comms]
+<2026-12-26T04:04:55.201Z> [Notice] <UpdateNotificationItem> Notification "Contract Accepted:  Still Looking for Work? <EM4>[100 Rep] [BP]</EM4> (XP +100) <EM4>(BP)</EM4>: " [18], Action: Remove [Team_CoreGameplayFeatures][Missions][Comms]
+<2026-12-26T04:04:55.216Z> [Notice] <UpdateNotificationItem> Notification "New Objective: Go to Shubin Processing Facility SPMC-14: " [19], Action: Next [Team_CoreGameplayFeatures][Missions][Comms]
+<2026-12-26T04:16:41.235Z> [Notice] <ObjectiveUpserted> Received ObjectiveUpserted push message for: mission_id 00000000-0000-4000-8000-000000000022 - objective_id phase_6eb82a43-1d38-4135-9acd-1e89b8d6e180 - state MISSION_OBJECTIVE_STATE_COMPLETED - created 0 - flags=Hidden|HiddenInUI|SilentUpdates|IgnoredForInheritedVisibility|OverallPhase| [Team_GameServices][Missions]
+<2026-12-26T04:16:41.235Z> [Notice] <MissionEnded> Received MissionEnded push message for: mission_id 00000000-0000-4000-8000-000000000022 - mission_state MISSION_STATE_COMPLETED [Team_GameServices][Missions]
+<2026-12-26T04:16:41.235Z> [Notice] <EndMission> Ending mission for player. MissionId[00000000-0000-4000-8000-000000000022] Player[TestPilot] PlayerId[100000000001] CompletionType[Complete] Reason[Mission Ended] [Team_MissionFeatures][Missions]
+<2026-12-26T04:16:41.238Z> [Notice] <CObjectiveMarkerComponent::UFES> MissionObjectiveMarker_11545[11545] - ObjectiveMarker streaming out [Team_MissionFeatures][Missions]
+<2026-12-26T04:24:56.813Z> [Notice] <CObjectiveMarkerComponent::OnMarkerInfoChanged> MissionObjectiveMarker_15315[15315] - Marker entity not yet initialized [Team_MissionFeatures][Missions]
+<2026-12-26T04:24:56.815Z> [Notice] <SHUDEvent_OnNotification> Added notification "Contract Accepted:  Finish Interrupted Ling Delivery <EM4>[50 Rep]</EM4> · Cutlass wreck site » MIC-L1 Shallow Frontier Station (XP +50): " [32] to queue. New queue size: 1, MissionId: [00000000-0000-4000-8000-000000000024], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]
+<2026-12-26T04:24:56.815Z>    "Contract Accepted:  Finish Interrupted Ling Delivery <EM4>[50 Rep]</EM4> · Cutlass wreck site » MIC-L1 Shallow Frontier Station (XP +50): " [32]
+<2026-12-26T04:24:56.815Z> [Notice] <SHUDEvent_OnNotification> Added notification "New Objective: Go to Cutlass wreck site: " [33] to queue. New queue size: 2, MissionId: [00000000-0000-4000-8000-000000000024], ObjectiveId: [00000000-0000-4000-8000-000000000025] [Team_CoreGameplayFeatures][Missions][Comms]
+<2026-12-26T04:24:56.815Z>    "Contract Accepted:  Finish Interrupted Ling Delivery <EM4>[50 Rep]</EM4> · Cutlass wreck site » MIC-L1 Shallow Frontier Station (XP +50): " [32]
+<2026-12-26T04:24:56.815Z>    "New Objective: Go to Cutlass wreck site: " [33]
+<2026-12-26T04:24:56.818Z> [Notice] <UpdateNotificationItem> Notification "Contract Accepted:  Finish Interrupted Ling Delivery <EM4>[50 Rep]</EM4> · Cutlass wreck site » MIC-L1 Shallow Frontier Station (XP +50): " [32], Action: Next [Team_CoreGameplayFeatures][Missions][Comms]
+<2026-12-26T04:24:56.837Z> [Notice] <CObjectiveMarkerComponent::RWES> MissionObjectiveMarker_15315[15315] - ObjectiveMarker streamed in [Team_MissionFeatures][Missions]
+<2026-12-26T04:25:00.165Z> [Notice] <PlayerJoined> Received PlayerJoined push message for: mission_id 00000000-0000-4000-8000-000000000024 - player_id 204772145047 [Team_GameServices][Missions]
+<2026-12-26T04:25:01.818Z> [Notice] <UpdateNotificationItem> Notification "Contract Accepted:  Finish Interrupted Ling Delivery <EM4>[50 Rep]</EM4> · Cutlass wreck site » MIC-L1 Shallow Frontier Station (XP +50): " [32], Action: StartFade [Team_CoreGameplayFeatures][Missions][Comms]
+<2026-12-26T04:25:02.821Z> [Notice] <UpdateNotificationItem> Notification "Contract Accepted:  Finish Interrupted Ling Delivery <EM4>[50 Rep]</EM4> · Cutlass wreck site » MIC-L1 Shallow Frontier Station (XP +50): " [32], Action: Remove [Team_CoreGameplayFeatures][Missions][Comms]
+<2026-12-26T04:25:02.836Z> [Notice] <UpdateNotificationItem> Notification "New Objective: Go to Cutlass wreck site: " [33], Action: Next [Team_CoreGameplayFeatures][Missions][Comms]
+<2026-12-26T04:44:22.224Z> [Notice] <ObjectiveComplete> Received ObjectiveComplete push message for: mission_id 00000000-0000-4000-8000-000000000024 - objective_id phase_e3f702b6-61ba-4c9a-8feb-63d6940f7f9b - state MISSION_OBJECTIVE_STATE_COMPLETED [Team_GameServices][Missions]
+<2026-12-26T04:44:22.314Z> [Notice] <MissionEnded> Received MissionEnded push message for: mission_id 00000000-0000-4000-8000-000000000024 - mission_state MISSION_STATE_COMPLETED [Team_GameServices][Missions]
+<2026-12-26T04:44:22.314Z> [Notice] <EndMission> Ending mission for player. MissionId[00000000-0000-4000-8000-000000000024] Player[TestPilot] PlayerId[100000000001] CompletionType[Complete] Reason[Mission Ended] [Team_MissionFeatures][Missions]
+<2026-12-26T04:44:22.316Z> [Notice] <SHUDEvent_OnNotification> Added notification "Finish Interrupted Ling Delivery <EM4>[50 Rep]</EM4> · Cutlass wreck site » MIC-L1 Shallow Frontier Station (XP +50): " [52] to queue. New queue size: 1, MissionId: [00000000-0000-4000-8000-000000000024], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]
+<2026-12-26T04:46:29.861Z> [Notice] <CObjectiveMarkerComponent::OnMarkerInfoChanged> MissionObjectiveMarker_18274[18274] - Marker entity not yet initialized [Team_MissionFeatures][Missions]
+<2026-12-26T04:46:29.863Z> [Notice] <SHUDEvent_OnNotification> Added notification "Contract Accepted:  Security Contractor Evaluation <EM4>[50 Rep]</EM4>: " [55] to queue. New queue size: 1, MissionId: [00000000-0000-4000-8000-000000000026], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]
+<2026-12-26T04:46:29.863Z>    "Contract Accepted:  Security Contractor Evaluation <EM4>[50 Rep]</EM4>: " [55]
+<2026-12-26T04:46:29.863Z> [Notice] <SHUDEvent_OnNotification> Added notification "New Objective: Go To MT SecurityCenter FQ5-URX-8 on Calliope: " [56] to queue. New queue size: 2, MissionId: [00000000-0000-4000-8000-000000000026], ObjectiveId: [00000000-0000-4000-8000-000000000027] [Team_CoreGameplayFeatures][Missions][Comms]
+<2026-12-26T04:46:29.863Z>    "Contract Accepted:  Security Contractor Evaluation <EM4>[50 Rep]</EM4>: " [55]
+<2026-12-26T04:46:29.863Z>    "New Objective: Go To MT SecurityCenter FQ5-URX-8 on Calliope: " [56]
+<2026-12-26T04:46:29.865Z> [Notice] <UpdateNotificationItem> Notification "Contract Accepted:  Security Contractor Evaluation <EM4>[50 Rep]</EM4>: " [55], Action: Next [Team_CoreGameplayFeatures][Missions][Comms]
+<2026-12-26T04:46:29.876Z> [Notice] <CObjectiveMarkerComponent::RWES> MissionObjectiveMarker_18274[18274] - ObjectiveMarker streamed in [Team_MissionFeatures][Missions]
+<2026-12-26T04:46:30.016Z> [Notice] <CObjectiveMarkerComponent::AddToPlayerDataBank> MissionObjectiveMarker_18274[18274] - Added to DataBank of Player: TestPilot[100000000001] - ZonePos: x: -106027.953495, y: 199821.488274, z: -81201.788011, missionId[00000000-0000-4000-8000-000000000026], objectiveId[00000000-0000-4000-8000-000000000027] [Team_MissionFeatures][Missions]
+<2026-12-26T04:46:34.879Z> [Notice] <UpdateNotificationItem> Notification "Contract Accepted:  Security Contractor Evaluation <EM4>[50 Rep]</EM4>: " [55], Action: StartFade [Team_CoreGameplayFeatures][Missions][Comms]
+<2026-12-26T04:46:35.876Z> [Notice] <UpdateNotificationItem> Notification "Contract Accepted:  Security Contractor Evaluation <EM4>[50 Rep]</EM4>: " [55], Action: Remove [Team_CoreGameplayFeatures][Missions][Comms]
+<2026-12-26T04:46:35.893Z> [Notice] <UpdateNotificationItem> Notification "New Objective: Go To MT SecurityCenter FQ5-URX-8 on Calliope: " [56], Action: Next [Team_CoreGameplayFeatures][Missions][Comms]
+<2026-12-26T05:05:13.352Z> [Notice] <CObjectiveMarkerComponent::UFES> MissionObjectiveMarker_18274[18274] - ObjectiveMarker streaming out [Team_MissionFeatures][Missions]
+<2026-12-26T05:05:13.369Z> [Notice] <MissionEnded> Received MissionEnded push message for: mission_id 00000000-0000-4000-8000-000000000026 - mission_state MISSION_STATE_COMPLETED [Team_GameServices][Missions]
+<2026-12-26T05:05:13.369Z> [Notice] <EndMission> Ending mission for player. MissionId[00000000-0000-4000-8000-000000000026] Player[TestPilot] PlayerId[100000000001] CompletionType[Complete] Reason[Mission Ended] [Team_MissionFeatures][Missions]
+<2026-12-26T05:05:13.373Z> [Notice] <SHUDEvent_OnNotification> Added notification "Security Contractor Evaluation <EM4>[50 Rep]</EM4>: " [73] to queue. New queue size: 1, MissionId: [00000000-0000-4000-8000-000000000026], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]
+<2026-12-26T05:36:28.611Z> [Notice] <Player-HasFinalizeDependencies-Unblocked> HasFinalizeDependencies returned false for Player Spawn Batch - Planet Parent:false [Team_EntitySystemTech][Entity]
+<2026-12-26T05:36:30.189Z> [Notice] <Channel Disconnected> cause=30016 reason="Remote Disconnect - Player requested disconnect" frame=415832 isRemote=1 viewState=eCVS_InGame map="megamap" gamerules="SC_Default" hostType="Replicant" remoteAddr=203.0.113.4:64302 localAddr=0.0.0.0:64090 connection={3, 0} session=0000000000000001 node_id=00000000-0000-4000-8000-000000000018 nickname="TestPilot" playerGEID=100000000001 uptime_secs=7377.931641 [Team_Network][Network][Gateway][Disconnection]
+<2026-12-26T05:36:30.189Z> [Notice] <Channel Process Disconnection> cause=30016 reason="Remote Disconnect - Player requested disconnect" frame=415832 isRemote=1 map="megamap" gamerules="SC_Default" hostType="Replicant" remoteAddr=203.0.113.4:64302 localAddr=0.0.0.0:64090 connection={3, 0} session=0000000000000001 node_id=00000000-0000-4000-8000-000000000018 nickname="TestPilot" playerGEID=100000000001 uptime_secs=7377.931641 [Team_Network][Network][Gateway][Disconnection]
+<2026-12-26T05:36:30.200Z> [CSessionManager::RequestFrontEnd] Started - RequestFrontEndReason="OnLobbyPostGameUnload"!
+<2026-12-26T05:36:30.200Z> Requesting game mode Frontend_Main/SC_Frontend
+<2026-12-26T05:36:30.200Z> Triggering level load (was previously in megamap)
+<2026-12-26T05:36:30.200Z> [CSessionManager::RequestFrontEnd] Restored!
+<2026-12-26T05:36:30.237Z> [CVARS]: [CHANGED] CXConsole::LoadConfigVar(): variable [p_force_sync] is marked [Not Whitelisted] with a value of [1]; config file attempting to change to [1] - IGNORING
+<2026-12-26T05:36:30.237Z> [Notice] <Expect Incoming Connection> session=0000000000000001 node_id=00000000-0000-4000-8000-000000000002 nickname="TestPilot" playerGEID=100000000001 [Team_Network][Network][Gateway]
+<2026-12-26T05:36:30.237Z> [Notice] <Nub ConnectTo> Connection requested to: <local>:12300 [Team_Network][Network][Gateway][Connection]
+<2026-12-26T05:36:30.237Z> [Notice] <Channel Created> map="megamap" gamerules="SC_Frontend" hostType="Replicant" remoteAddr=<local>:12300 localAddr=<local>:15 connection={2, 1} session=0000000000000001 node_id=00000000-0000-4000-8000-000000000002 nickname="TestPilot" playerGEID=100000000001 uptime_secs=0.000002 [Team_Network][Network][Gateway]
+<2026-12-26T05:36:30.237Z> [Notice] <ContextEstablisher Model Change State> The Model is changing state meaning views must update their model state. oldState=0 newState=0 localState=0 remoteState=0 modelState=0 ViewName="Replicant <local>:12300" connection={2, 1} node_id=00000000-0000-4000-8000-000000000002 local_node_id=00000000-0000-4000-8000-000000000002 playerGEID=100000000001 localHostType=GameClient remoteHostType=Replicant sessionId="0000000000000001" [Team_Network][Network][Replication][Loading][Persistence]
+<2026-12-26T05:36:30.238Z> [Notice] <Channel Created> map="megamap" gamerules="SC_Frontend" hostType="GameClient" remoteAddr=<local>:15 localAddr=<local>:12300 connection={4, 0} session=0000000000000001 node_id=00000000-0000-4000-8000-000000000002 nickname="TestPilot" playerGEID=100000000001 uptime_secs=0.000002 [Team_Network][Network][Gateway]
+<2026-12-26T05:36:30.239Z> [Notice] <ContextEstablisher Model Change State> The Model is changing state meaning views must update their model state. oldState=0 newState=0 localState=0 remoteState=0 modelState=0 ViewName="GameClient <local>:15" connection={4, 0} node_id=00000000-0000-4000-8000-000000000002 local_node_id=00000000-0000-4000-8000-000000000002 playerGEID=100000000001 localHostType=Replicant remoteHostType=GameClient sessionId="0000000000000001" [Team_Network][Network][Replication][Loading][Persistence]
+<2026-12-26T05:36:30.243Z> [Notice] <Channel Connection Complete> map="megamap" gamerules="SC_Frontend" hostType="GameClient" remoteAddr=<local>:15 localAddr=<local>:12300 connection={4, 0} session=0000000000000001 node_id=00000000-0000-4000-8000-000000000002 nickname="TestPilot" playerGEID=100000000001 uptime_secs=0.003884 [Team_Network][Network][Gateway]
+<2026-12-26T05:36:30.244Z> [Notice] <CContextEstablisherStart> Starting 'CReplicationModel' Context Establisher [Team_Network][Network][Replication][Loading]
+<2026-12-26T05:36:30.245Z> [Notice] <Context Establisher Blocked> establisher="Network" taskname="Offline_EntitlePlayer" state=eCVS_Seeding(6) map="megamap" gamerules="SC_Frontend" sessionId="0000000000000001" [Team_Network][Network][Replication][Loading][Persistence]
+<2026-12-26T05:36:30.253Z> [Notice] <Channel Connection Complete> map="megamap" gamerules="SC_Frontend" hostType="Replicant" remoteAddr=<local>:12300 localAddr=<local>:15 connection={2, 1} session=0000000000000001 node_id=00000000-0000-4000-8000-000000000002 nickname="TestPilot" playerGEID=100000000001 uptime_secs=0.016065 [Team_Network][Network][Gateway]
+<2026-12-26T05:36:30.264Z> [Notice] <ContextEstablisherTaskFinished> establisher="Network" message="CET completed" taskname="WaitForConnectionEstablished" state=eCVS_Initial(0) status="Finished" runningTime=0.019150 timeoutOffset=0.000000 numRuns=2 map="megamap" gamerules="SC_Frontend" sessionId="0000000000000001" [Team_Network][Network][Replication][Loading][Persistence]
+<2026-12-26T05:36:30.285Z> [Notice] <BeginAsyncReset> CEntitySystem::BeginAsyncReset called! Set m_bResetting = true [Team_EntitySystemTech][Entity][EntitySystem]
+<2026-12-26T05:36:30.290Z> [Notice] <Channel Destroyed> map="megamap" gamerules="SC_Frontend" hostType="Replicant" remoteAddr=203.0.113.4:64302 localAddr=0.0.0.0:64090 connection={3, 0} session=0000000000000001 node_id=00000000-0000-4000-8000-000000000018 nickname="TestPilot" playerGEID=100000000001 uptime_secs=7378.032227 [Team_Network][Network][Gateway]
+<2026-12-26T05:36:30.303Z> [Notice] <RemoveAllEntities> CEntitySystem::RemoveAllEntities, removed 1 entities! [Team_EntitySystemTech][Entity][EntitySystem]
+<2026-12-26T05:36:49.823Z> [Notice] <CContextEstablisherStepStart> Starting CET 'LoadingComplete' Context Establisher. TraceID: b6ca4772ac5e1d4585f0461912c904d8 [Team_Network][Network][Replication][Loading]
+<2026-12-26T05:36:49.823Z> Level load completed
+<2026-12-26T05:36:49.823Z> [Notice] <ContextEstablisherTaskFinished> establisher="CReplicationModel" message="CET completed" taskname="LoadingComplete" state=eCVS_InGame(17) status="Finished" runningTime=0.000522 timeoutOffset=0.000000 numRuns=1 map="megamap" gamerules="SC_Frontend" sessionId="0000000000000002-0000-4000-8000-000000000015" [Team_Network][Network][Replication][Loading][Persistence]
+<2026-12-26T05:36:49.824Z> [Notice] <Context Establisher Done> establisher="Network" runningTime=19.579193 map="megamap" gamerules="SC_Frontend" sessionId="0000000000000001" [Team_Network][Network][Replication][Loading][Persistence]
+<2026-12-26T05:36:49.851Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=60.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-26T05:36:49.929Z> [Notice] <CEntityComponentFrontendPUUIProvider::AddAccessibleDestinations> [3] destinations received for player [TestPilot] [Team_OnlineTech][Team_OnlineTech]
+<2026-12-26T05:36:49.952Z> [Notice] <[EALobby] EALobbyQuit> [EALobby][CEALobby::RequestQuitLobby] TestPilot Requesting QuitLobby bHost[0] currentNetworkType[Offline][1] remakeNetworkType[NONE][0] [Team_CGP5][Code][EA]
+<2026-12-26T05:36:49.953Z> [Notice] <[EALobby] NotifyServiceRequestResponse> [EALobby][CEALobby::NotifyServiceRequestResponse] Notifying Service Response. Response[0][LeaveOfflineLobby] Network[Offline][1] Mode[INVALID][-1] Map[UNDEFINED][43] for Client[100000000001] [Team_CGP5][Code][EA]
+<2026-12-26T05:36:50.270Z> [Notice] <CEntityComponentFrontendPUUIProvider::AddAccessibleDestinations> [3] destinations received for player [TestPilot] [Team_OnlineTech][Team_OnlineTech]
+<2026-12-26T05:36:56.704Z> [Notice] <SystemQuit> CSystem::Quit invoked with - cause=30016, reason=Quit via console command, exitCode=0, thread id=32112, main thread id=32112 [Team_Unknown][System]
+<2026-12-26T05:36:56.704Z> System Fast Shutdown (ExitOnQuit enabled)
+<2026-12-26T05:36:56.705Z> BaseInput - Shutting down all force feedback
+<2026-12-26T05:36:56.705Z> ActionGame - Shutting down all force feedback
+<2026-12-26T05:36:56.705Z> [CIG] CCIGBroker::FastShutdown

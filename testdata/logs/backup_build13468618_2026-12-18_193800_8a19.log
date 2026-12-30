@@ -1,0 +1,273 @@
+<2026-12-19T01:38:07.533Z> BackupNameAttachment=" Build(13468618) 18 Dec 26 (19 38 00)"  -- used by backup system
+<2026-12-19T01:38:07.533Z> Log started on Sat Dec 19 01:38:07 2026
+<2026-12-19T01:38:07.533Z> Built on Dec 18 2026 16:08:56
+<2026-12-19T01:38:07.533Z> Running 64 bit version
+<2026-12-19T01:38:07.533Z> Executable: C:\Games\Roberts Space Industries\StarCitizen\LIVE\Bin64\StarCitizen.exe
+<2026-12-19T01:38:07.533Z> FileVersion: 5.0.205.33738
+<2026-12-19T01:38:07.533Z> ProductVersion: 5.0.205.33738
+<2026-12-19T01:38:07.533Z> Using Microsoft (tm) C++ Standard Library implementation
+<2026-12-19T01:38:07.533Z> Host CPU: Intel(R) Core(TM) i9-14900K
+<2026-12-19T01:38:07.533Z> Logical CPU Count: 32
+<2026-12-19T01:38:07.533Z> [Trace] Environment:   PUB
+<2026-12-19T01:38:07.533Z> [Trace] Elastic:       https://cedar.rsi.global/app/discover
+<2026-12-19T01:38:07.533Z> [Trace] @session:      '00000000-0000-4000-8000-000000000007'
+<2026-12-19T01:38:07.533Z> [Trace] @env_session:  'pub-sc-alpha-500-13459838'
+<2026-12-19T01:38:07.533Z> [Trace] @host_session: 'local_shard'
+<2026-12-19T01:38:07.533Z> [Trace] Instance-Logs: https://cedar.rsi.global/app/discover#/?_g=(filters:!(),refreshInterval:(pause:!t,value:0),time:(from:'2026-12-19T01:37:52.533Z',to:'2026-12-20T01:38:07.533Z'))&_a=(columns:!('@msg_idx',severity,'@product',tags,event,message),filters:!(('$state':(store:appState),meta:(alias:!n,disabled:!f,key:'@env_session',negate:!f,params:(query:'pub-sc-alpha-500-13459838'),type:phrase),query:(match_phrase:('@env_session':'pub-sc-alpha-500-13459838'))),('$state':(store:appState),meta:(alias:!n,disabled:!f,key:'@host_session',negate:!f,params:(query:'local_shard'),type:phrase),query:(match_phrase:('@host_session':'local_shard'))),('$state':(store:appState),meta:(alias:!n,disabled:!f,key:'@session',negate:!f,params:(query:'00000000-0000-4000-8000-000000000007'),type:phrase),query:(match_phrase:('@session':'00000000-0000-4000-8000-000000000007')))),grid:(columns:('@msg_idx':(width:75.33333333333331),'@product':(width:111.63333333333333),event:(width:252.4666666666667),severity:(width:84.13333333333333),tags:(width:243.9666666666667))),interval:auto,query:(language:kuery,query:''),sort:!(!('@timestamp',desc),!('@msg_idx',desc)))
+<2026-12-19T01:38:07.536Z> ===============================================================
+<2026-12-19T01:38:07.536Z>  Startup Arguments 
+<2026-12-19T01:38:07.536Z> ===============================================================
+<2026-12-19T01:38:07.536Z> [Notice] <Startup Settings> 12 settings set: [Team_OnlineTech][System][Initialization]
+<2026-12-19T01:38:07.536Z>    [Cmdline  ] --client-login-show-dialog=0
+<2026-12-19T01:38:07.536Z>    [Cmdline  ] --system-trace-service-enabled=true
+<2026-12-19T01:38:07.536Z>    [Cmdline  ] --system-trace-env-id='pub-sc-alpha-500-13459838'
+<2026-12-19T01:38:07.536Z>    [Cmdline  ] --services-config-enabled=true
+<2026-12-19T01:38:07.536Z>    [Cmdline  ] --grpc-client-endpoint-override='https://pub-sc-alpha-500-13459838.test1.cloudimperiumgames.com:443'
+<2026-12-19T01:38:07.536Z>    [Cmdline  ] --grpc-client-use-native-dns-resolver=true
+<2026-12-19T01:38:07.536Z>    [User CFG ] grpc.client.server.enabled=true
+<2026-12-19T01:38:07.536Z>    [User CFG ] grpc.client.server.port=2942
+<2026-12-19T01:38:07.536Z>    [User CFG ] server.game.telemetry.enabled=true
+<2026-12-19T01:38:07.536Z>    [User CFG ] server.game.telemetry.trigger.actions.enabled=true
+<2026-12-19T01:38:07.536Z>    [User CFG ] server.game.telemetry.debug.displayinfo=true
+<2026-12-19T01:38:07.536Z>    [Cmdline* ] --envtag='PUB'
+<2026-12-19T01:38:07.536Z> [Notice] <Legacy Arguments Used> 1 legacy commandline arguments used in user.cfg(): [Team_OnlineTech][System][Initialization]
+<2026-12-19T01:38:07.536Z>    -envtag (Please use '--system-startup-env-tag' instead)
+<2026-12-19T01:38:07.536Z> ===============================================================
+<2026-12-19T01:38:07.934Z> [Notice] <Stream started> Result: OK(0) [Team_OnlineTech][CigTrace]
+<2026-12-19T01:38:07.934Z> Windows 10 64 bit (build 10.0.26300)
+<2026-12-19T01:38:07.940Z> System language: English
+<2026-12-19T01:38:07.940Z> Windows Directory: "C:\WINDOWS"
+<2026-12-19T01:38:07.940Z> Local time is 19:38:07 12/18/26, system running for 27220 minutes
+<2026-12-19T01:38:07.940Z> 196292MB physical memory installed, 121226MB available, 38 percent of memory in use
+<2026-12-19T01:38:07.940Z> 1147MB working set, 1722MB commit size (3259MB peak), 41687MB left to commit (252823MB system wide commit limit)
+<2026-12-19T01:38:07.940Z> Current display mode is 5120x2160x32
+<2026-12-19T01:38:07.947Z> IBM enhanced (101/102-key) keyboard and 16+ button mouse installed
+<2026-12-19T01:38:07.948Z> Stream Engine Initialization
+<2026-12-19T01:38:07.948Z> Branch: sc-alpha-5.0.0
+<2026-12-19T01:38:07.948Z> BuildDateStamp: Fri Dec 18 2026
+<2026-12-19T01:38:07.948Z> Tag: public
+<2026-12-19T01:38:07.948Z> Changelist: 13468618
+<2026-12-19T01:38:07.948Z> ShelveCL: 0
+<2026-12-19T01:38:08.030Z> [Audio] Wwise Init : Output Buffer (1024 x 4) : API=WASAPI
+<2026-12-19T01:38:08.758Z> - NVIDIA GeForce RTX 4090 (vendor = 0x10de, device = 0x2684)
+<2026-12-19T01:38:08.758Z>   - Adapter index: 0
+<2026-12-19T01:38:08.758Z>   - Dedicated video memory: 24138 MB
+<2026-12-19T01:38:08.758Z>   - Feature level: DX11.1 (SM 5.0)
+<2026-12-19T01:38:08.758Z>   - Suitable rendering device: yes
+<2026-12-19T01:38:08.799Z> - Microsoft Basic Render Driver (vendor = 0x1414, device = 0x008c)
+<2026-12-19T01:38:08.799Z>   - Adapter index: 1
+<2026-12-19T01:38:08.799Z>   - Dedicated video memory: 0 MB
+<2026-12-19T01:38:08.799Z>   - Feature level: DX11.1 (SM 5.0)
+<2026-12-19T01:38:09.391Z> Loaded dxcompiler.dll from: C:\Games\Roberts Space Industries\StarCitizen\LIVE\Bin64\dxcompiler.dll
+<2026-12-19T01:38:09.445Z> [PSOCacheGen] Loaded PSOCache (216776 entries)(0.073s)
+[PSOCacheGen] 105 duplicated entries
+<2026-12-19T01:38:10.045Z> [VK_INFO]        Using "NVIDIA GeForce RTX 4090" with driver: "C:\WINDOWS\System32\DriverStore\FileRepository\nv_dispig.inf_amd64_cc526ccc3287f5cd\nvoglv64.dll"
+<2026-12-19T01:38:10.518Z> Performance Index: 445.61 (CPU), 749.36 (GPU)
+<2026-12-19T01:38:10.910Z> GPUCount: 1
+<2026-12-19T01:38:10.910Z> GPU: Vendor = NVIDIA
+<2026-12-19T01:38:10.910Z> GPU: DedicatedVidMemMB = 23370
+<2026-12-19T01:38:10.910Z> GPU: NVidia-Surround or AMD-Eyefinity = Disabled
+<2026-12-19T01:38:11.662Z> [Notice] <CDisciplineServiceExternal::Init> Initialize Discipline Service; Spawning Thread [Team_GameSec][AntiCheat][EAC]
+<2026-12-19T01:38:11.665Z> [Notice] <Hostname> Name: test-pc, Hostname: test-pc [Team_Network][Gateway]
+<2026-12-19T01:38:11.666Z> [Notice] <CDisciplineServiceExternal::Init> Init phase 1 [Team_GameSec][AntiCheat][EAC]
+<2026-12-19T01:38:11.709Z> MovieSystem initialization
+<2026-12-19T01:38:11.712Z> [VKPSOCache] Loaded cache (2863.20mb)(1.540s)
+<2026-12-19T01:38:11.744Z> Console initialization
+<2026-12-19T02:01:42.187Z> [Notice] <AccountLoginCharacterStatus> Received a character status update message with the following characters: [Team_GameServices][Login]
+<2026-12-19T02:01:42.187Z> [Notice] <AccountLoginCharacterStatus_Character> Character: createdAt 1797645709407 - updatedAt 1797645709426 - geid 100000000001 - accountId 1000001 - name TestPilot - state STATE_UNSPECIFIED [Team_GameServices][Login]
+<2026-12-19T02:01:42.346Z> [Notice] <EntitlementStarted> EntitlementStarted message [Team_GameServices][Login]
+<2026-12-19T02:01:49.547Z> Requesting game mode Frontend_Main/SC_Frontend
+<2026-12-19T02:01:49.547Z> Triggering level load (was NOT previously in megamap)
+<2026-12-19T02:01:49.547Z> [CSessionManager::RequestFrontEnd] Restored!
+<2026-12-19T02:01:49.590Z> [CVARS]: [CHANGED] CXConsole::LoadConfigVar(): variable [p_force_sync] is marked [Not Whitelisted] with a value of [1]; config file attempting to change to [1] - IGNORING
+<2026-12-19T02:01:49.590Z> [Notice] <Expect Incoming Connection> session=0000000000000001 node_id=00000000-0000-4000-8000-000000000002 nickname="TestPilot" playerGEID=100000000001 [Team_Network][Network][Gateway]
+<2026-12-19T02:01:49.590Z> [Notice] <Nub ConnectTo> Connection requested to: <local>:12300 [Team_Network][Network][Gateway][Connection]
+<2026-12-19T02:01:49.590Z> [Notice] <Channel Created> map="megamap" gamerules="SC_Frontend" hostType="Replicant" remoteAddr=<local>:12300 localAddr=<local>:16 connection={1, 0} session=0000000000000001 node_id=00000000-0000-4000-8000-000000000002 nickname="TestPilot" playerGEID=100000000001 uptime_secs=0.000012 [Team_Network][Network][Gateway]
+<2026-12-19T02:01:49.590Z> [Notice] <ContextEstablisher Model Change State> The Model is changing state meaning views must update their model state. oldState=0 newState=0 localState=0 remoteState=0 modelState=0 ViewName="Replicant <local>:12300" connection={1, 0} node_id=00000000-0000-4000-8000-000000000002 local_node_id=00000000-0000-4000-8000-000000000002 playerGEID=100000000001 localHostType=GameClient remoteHostType=Replicant sessionId="0000000000000001" [Team_Network][Network][Replication][Loading][Persistence]
+<2026-12-19T02:01:49.591Z> [Notice] <Channel Created> map="megamap" gamerules="SC_Frontend" hostType="GameClient" remoteAddr=<local>:16 localAddr=<local>:12300 connection={2, 0} session=0000000000000001 node_id=00000000-0000-4000-8000-000000000002 nickname="TestPilot" playerGEID=100000000001 uptime_secs=0.000017 [Team_Network][Network][Gateway]
+<2026-12-19T02:01:49.592Z> [Notice] <ContextEstablisher Model Change State> The Model is changing state meaning views must update their model state. oldState=0 newState=0 localState=0 remoteState=0 modelState=0 ViewName="GameClient <local>:16" connection={2, 0} node_id=00000000-0000-4000-8000-000000000002 local_node_id=00000000-0000-4000-8000-000000000002 playerGEID=100000000001 localHostType=Replicant remoteHostType=GameClient sessionId="0000000000000001" [Team_Network][Network][Replication][Loading][Persistence]
+<2026-12-19T02:01:49.595Z> [Notice] <Channel Connection Complete> map="megamap" gamerules="SC_Frontend" hostType="GameClient" remoteAddr=<local>:16 localAddr=<local>:12300 connection={2, 0} session=0000000000000001 node_id=00000000-0000-4000-8000-000000000002 nickname="TestPilot" playerGEID=100000000001 uptime_secs=0.003573 [Team_Network][Network][Gateway]
+<2026-12-19T02:01:49.605Z> [Notice] <CContextEstablisherStart> Starting 'CReplicationModel' Context Establisher [Team_Network][Network][Replication][Loading]
+<2026-12-19T02:01:49.605Z> [Notice] <Context Establisher Blocked> establisher="Network" taskname="Offline_EntitlePlayer" state=eCVS_Seeding(6) map="megamap" gamerules="SC_Frontend" sessionId="0000000000000001" [Team_Network][Network][Replication][Loading][Persistence]
+<2026-12-19T02:01:49.608Z> [Notice] <Channel Connection Complete> map="megamap" gamerules="SC_Frontend" hostType="Replicant" remoteAddr=<local>:12300 localAddr=<local>:16 connection={1, 0} session=0000000000000001 node_id=00000000-0000-4000-8000-000000000002 nickname="TestPilot" playerGEID=100000000001 uptime_secs=0.017724 [Team_Network][Network][Gateway]
+<2026-12-19T02:01:49.623Z> [Notice] <ContextEstablisherTaskFinished> establisher="Network" message="CET completed" taskname="WaitForConnectionEstablished" state=eCVS_Initial(0) status="Finished" runningTime=0.017973 timeoutOffset=0.000000 numRuns=2 map="megamap" gamerules="SC_Frontend" sessionId="0000000000000001" [Team_Network][Network][Replication][Loading][Persistence]
+<2026-12-19T02:01:51.774Z> [Notice] <CContextEstablisherStepStart> Starting CET 'LoadingComplete' Context Establisher. TraceID: 28d9228532855c4eb8dbcf5af5267f90 [Team_Network][Network][Replication][Loading]
+<2026-12-19T02:01:51.775Z> Level load completed
+<2026-12-19T02:01:51.775Z> [Notice] <ContextEstablisherTaskFinished> establisher="CReplicationModel" message="CET completed" taskname="LoadingComplete" state=eCVS_InGame(17) status="Finished" runningTime=0.000602 timeoutOffset=0.000000 numRuns=1 map="megamap" gamerules="SC_Frontend" sessionId="0000000000000002-0000-4000-8000-000000000007" [Team_Network][Network][Replication][Loading][Persistence]
+<2026-12-19T02:01:51.776Z> [Notice] <Context Establisher Done> establisher="Network" runningTime=2.170857 map="megamap" gamerules="SC_Frontend" sessionId="0000000000000001" [Team_Network][Network][Replication][Loading][Persistence]
+<2026-12-19T02:01:51.830Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=60.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:01:51.831Z> PHYSICS INSTANCE STATS BEGIN 1
+<2026-12-19T02:02:09.037Z> [Notice] <UpdateNotificationItem> Notification "Hints: You can disable the Hints at any time via the Game Settings." [0], Action: Remove [Team_CoreGameplayFeatures][Missions][Comms]
+<2026-12-19T02:02:12.179Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=41.9/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:02:12.198Z> [Notice] <ProcessingQueueHeartbeat> Received a heartbeat update from login service [Team_GameServices][Login]
+<2026-12-19T02:02:32.489Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:02:52.863Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:03:13.196Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:03:23.230Z> Change resolution: 5120x2160 HDR (Borderless at 200.070Hz)
+<2026-12-19T02:03:24.128Z> DLSS initialized successfully
+<2026-12-19T02:03:33.294Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=49.8/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:03:53.647Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:04:13.980Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:04:34.374Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:04:44.773Z> [Notice] <GI Startup> GI not enabled [Team_Graphics][Graphics]
+<2026-12-19T02:04:49.658Z> [Notice] <Stream started> Result: OK(0) [Team_OnlineTech][CigTrace]
+<2026-12-19T02:04:54.738Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=49.9/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:05:15.035Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:05:35.392Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:05:55.765Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=48.8/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:06:16.132Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=49.9/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:06:36.467Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=49.3/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:06:37.604Z> [Notice] <GameTelemetry> Client connected (id=1 total=1) [Team_GameServices][Services]
+<2026-12-19T02:06:56.838Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:07:17.180Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:07:37.515Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:07:57.888Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:08:18.162Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=43.6/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:08:38.458Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=48.3/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:08:58.767Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:09:02.714Z> [Notice] <ItemPortItemParked> Item port [Stubble_ItemPort] on [facial_hair_021_1827 - Class(facial_hair_021) - Context(Streamable Runtime-spawned) - Socpak()] could not attach [Universal_stubble_1828 - Class(Universal_stubble) - Context(Streamable Runtime-spawned) - Socpak()] to helper [] ([Skin] The port has no host character). The item is parked hidden, without physics, on the container until an attach succeeds [Team_ActorTech][Itemports][Attachment]
+<2026-12-19T02:09:14.603Z> [Notice] <ItemPortParkedItemAttached> Item port [hair_flair_ItemPort] on [hair_91_3058 - Class(hair_91) - Context(Streamable Runtime-spawned) - Socpak()] attached parked item [hair_91_prop_3060 - Class(hair_91_prop) - Context(Streamable Runtime-spawned) - Socpak()] to [hair_91_3058 - Class(hair_91) - Context(Streamable Runtime-spawned) - Socpak()] with bind type [16] [Team_ActorTech][Itemports][Attachment]
+<2026-12-19T02:09:18.980Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=49.6/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:09:20.482Z> [Notice] <ReuseChannel> Reusing channel for 'sc.external.services.character_customizer.v1.CharacterCustomizerService' to endpoint pub-sc-alpha-500-13459838.test1.cloudimperiumgames.com:443 (transport security: 1) [Team_OnlineTech][gRPC]
+<2026-12-19T02:09:39.321Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:09:59.674Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:09:59.728Z> [Notice] <Stream started> Result: OK(0) [Team_OnlineTech][CigTrace]
+<2026-12-19T02:10:19.988Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:10:40.361Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:11:00.734Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:11:21.108Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:11:32.824Z> [Notice] <Update group cache> Start [Team_GameServices][Social]
+<2026-12-19T02:11:32.884Z> [Notice] <Update group cache> Success [Team_GameServices][Social]
+<2026-12-19T02:11:41.501Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:11:51.838Z> PHYSICS INSTANCE STATS BEGIN 2
+<2026-12-19T02:11:51.838Z> PHYSICS INSTANCE STATS END
+<2026-12-19T02:12:01.855Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:12:22.189Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:12:42.562Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:13:02.955Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:13:23.330Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:13:43.663Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:14:04.037Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:14:24.391Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:14:44.744Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:15:05.080Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:15:07.839Z> [Notice] <Update group cache> Start [Team_GameServices][Social]
+<2026-12-19T02:15:19.681Z> [Notice] <Stream started> Result: OK(0) [Team_OnlineTech][CigTrace]
+<2026-12-19T02:15:25.433Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:15:45.807Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:16:06.140Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:16:26.454Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:16:46.827Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:17:07.221Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:17:27.574Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:17:47.967Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:18:08.361Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:18:28.752Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:18:49.106Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:19:09.479Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:19:29.872Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:19:50.206Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:20:04.479Z> [Notice] <ReuseChannel> Reusing channel for 'sc.external.services.configuration.v1.ConfigService' to endpoint pub-sc-alpha-500-13459838.test1.cloudimperiumgames.com:443 (transport security: 1) [Team_OnlineTech][gRPC]
+<2026-12-19T02:20:10.559Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:20:30.913Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:20:41.959Z> [Notice] <Stream started> Result: OK(0) [Team_OnlineTech][CigTrace]
+<2026-12-19T02:20:51.227Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:21:11.559Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:21:12.858Z> [Notice] <Update group cache> Start [Team_GameServices][Social]
+<2026-12-19T02:21:12.938Z> [Notice] <Update group cache> Success [Team_GameServices][Social]
+<2026-12-19T02:21:31.915Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:21:51.847Z> PHYSICS INSTANCE STATS BEGIN 3
+<2026-12-19T02:21:51.847Z> PHYSICS INSTANCE STATS END
+<2026-12-19T02:21:52.286Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:22:12.587Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:22:32.883Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:22:53.276Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:23:13.670Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:23:34.063Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:23:54.399Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:24:14.732Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:24:35.066Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:24:55.400Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:25:15.773Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:25:36.146Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:25:56.465Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=46.2/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:26:11.968Z> [Notice] <Stream started> Result: OK(0) [Team_OnlineTech][CigTrace]
+<2026-12-19T02:26:16.749Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.1/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:26:37.118Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:26:57.479Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:27:17.852Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:27:38.206Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:27:58.560Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:28:18.933Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:28:39.308Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:28:59.704Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:29:01.863Z> [Notice] <Update group cache> Start [Team_GameServices][Social]
+<2026-12-19T02:29:01.923Z> [Notice] <Update group cache> Success [Team_GameServices][Social]
+<2026-12-19T02:29:20.181Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=43.5/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:29:40.456Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:30:00.797Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:30:21.131Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:30:41.445Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:31:01.839Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:31:22.213Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:31:42.587Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:31:49.762Z> [Notice] <Stream started> Result: OK(0) [Team_OnlineTech][CigTrace]
+<2026-12-19T02:31:51.868Z> PHYSICS INSTANCE STATS END
+<2026-12-19T02:32:02.902Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:32:23.277Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:32:43.652Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:33:04.026Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:33:24.400Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:33:44.714Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:34:05.068Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:34:25.442Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:34:45.835Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:35:06.229Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:35:26.622Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:35:46.996Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:36:07.330Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:36:27.683Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:36:48.018Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:37:08.370Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=49.7/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:37:08.421Z> [Notice] <Stream started> Result: OK(0) [Team_OnlineTech][CigTrace]
+<2026-12-19T02:37:28.723Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:37:45.877Z> [Notice] <Update group cache> Start [Team_GameServices][Social]
+<2026-12-19T02:37:45.957Z> [Notice] <Update group cache> Success [Team_GameServices][Social]
+<2026-12-19T02:37:49.057Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:38:09.391Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:38:18.163Z> [Notice] <ReuseChannel> Reusing channel for 'sc.external.services.presence.v1.PresenceService' to endpoint pub-sc-alpha-500-13459838.test1.cloudimperiumgames.com:443 (transport security: 1) [Team_OnlineTech][gRPC]
+<2026-12-19T02:38:29.729Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:38:50.123Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:39:10.476Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:39:30.831Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:39:51.185Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=50.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-19T02:39:52.524Z> [+] [CIG] {Join PU} [0] id[00000000-0000-4000-8000-000000000008] status[1] port[64337]
+<2026-12-19T02:39:52.524Z> [Notice] <Join PU> address[203.0.113.2] port[64337] shard[pub_use1b_13459838_190] locationId[-281470681677823] [Team_GameServices][GIM][Matchmaking]
+<2026-12-19T02:39:52.524Z> [CSessionManager::ConnectCmd] Connect started!
+<2026-12-19T02:39:52.543Z> [Notice] <Channel Disconnected> cause=30076 reason="DisconnectLight" frame=181344 isRemote=0 viewState=eCVS_InGame map="megamap" gamerules="SC_Frontend" hostType="Replicant" remoteAddr=<local>:12300 localAddr=<local>:16 connection={1, 0} session=0000000000000001 node_id=00000000-0000-4000-8000-000000000002 nickname="TestPilot" playerGEID=100000000001 uptime_secs=2282.952881 [Team_Network][Network][Gateway][Disconnection]
+<2026-12-19T02:39:52.543Z> [Notice] <Channel Disconnected> cause=30076 reason="DisconnectLight" frame=181344 isRemote=0 viewState=eCVS_InGame map="megamap" gamerules="SC_Frontend" hostType="GameClient" remoteAddr=<local>:16 localAddr=<local>:12300 connection={2, 0} session=0000000000000001 node_id=00000000-0000-4000-8000-000000000002 nickname="TestPilot" playerGEID=100000000001 uptime_secs=2282.951660 [Team_Network][Network][Gateway][Disconnection]
+<2026-12-19T02:39:52.544Z> [Notice] <Session Manager [Request Connect]> Connecting 203.0.113.2:64337! [Team_Network][Network][Connection]
+<2026-12-19T02:39:52.550Z> [Notice] <Channel Process Disconnection> cause=30076 reason="DisconnectLight" frame=181344 isRemote=0 map="megamap" gamerules="SC_Frontend" hostType="Replicant" remoteAddr=<local>:12300 localAddr=<local>:16 connection={1, 0} session=0000000000000001 node_id=00000000-0000-4000-8000-000000000002 nickname="TestPilot" playerGEID=100000000001 uptime_secs=2282.959961 [Team_Network][Network][Gateway][Disconnection]
+<2026-12-19T02:39:52.550Z> [Notice] <Channel Process Disconnection> cause=30076 reason="DisconnectLight" frame=181344 isRemote=0 map="megamap" gamerules="SC_Frontend" hostType="GameClient" remoteAddr=<local>:16 localAddr=<local>:12300 connection={2, 0} session=0000000000000001 node_id=00000000-0000-4000-8000-000000000002 nickname="TestPilot" playerGEID=100000000001 uptime_secs=2282.958740 [Team_Network][Network][Gateway][Disconnection]
+<2026-12-19T02:39:52.552Z> [CVARS]: [CHANGED] CXConsole::LoadConfigVar(): variable [p_force_sync] is marked [Not Whitelisted] with a value of [1]; config file attempting to change to [1] - IGNORING
+<2026-12-19T02:39:52.552Z> [Notice] <Nub ConnectTo> Connection requested to: 203.0.113.2:64337 [Team_Network][Network][Gateway][Connection]
+<2026-12-19T02:39:52.552Z> [Notice] <Channel Created> map="megamap" gamerules="SC_Frontend" hostType="Replicant" remoteAddr=203.0.113.2:64337 localAddr=0.0.0.0:64090 connection={3, 0} session=0000000000000001 node_id=00000000-0000-4000-8000-000000000004 nickname="TestPilot" playerGEID=100000000001 uptime_secs=0.000004 [Team_Network][Network][Gateway]
+<2026-12-19T02:39:52.552Z> [Notice] <ContextEstablisher Model Change State> The Model is changing state meaning views must update their model state. oldState=0 newState=0 localState=0 remoteState=0 modelState=0 ViewName="Replicant 203.0.113.2:64337" connection={3, 0} node_id=00000000-0000-4000-8000-000000000004 local_node_id=00000000-0000-4000-8000-000000000009 playerGEID=100000000001 localHostType=GameClient remoteHostType=Replicant sessionId="0000000000000001" [Team_Network][Network][Replication][Loading][Persistence]
+<2026-12-19T02:39:52.554Z> [EntitySystem] CEntitySystem::OnPlayerDisconnect() failed to find a player with EntityID=100000000001 to remove from game! ConnID={2, 0} -- EntityId with matching Connection index and salt=100000000001
+<2026-12-19T02:39:52.554Z> [Notice] <Channel Destroyed> map="megamap" gamerules="SC_Frontend" hostType="Replicant" remoteAddr=<local>:12300 localAddr=<local>:16 connection={1, 0} session=0000000000000001 node_id=00000000-0000-4000-8000-000000000002 nickname="TestPilot" playerGEID=100000000001 uptime_secs=2282.963867 [Team_Network][Network][Gateway]
+<2026-12-19T02:39:52.554Z> [Notice] <Channel Destroyed> map="megamap" gamerules="SC_Frontend" hostType="GameClient" remoteAddr=<local>:16 localAddr=<local>:12300 connection={2, 0} session=0000000000000001 node_id=00000000-0000-4000-8000-000000000002 nickname="TestPilot" playerGEID=100000000001 uptime_secs=2282.962402 [Team_Network][Network][Gateway]
+<2026-12-19T02:39:52.563Z> [Notice] <ContextEstablisherTaskFinished> establisher="CReplicationModel" message="CET completed" taskname="WaitForPopups" state=eCVS_Initial(0) status="Finished" runningTime=0.009720 timeoutOffset=0.000000 numRuns=2 map="megamap" gamerules="SC_Frontend" sessionId="0000000000000002-0000-4000-8000-000000000007" [Team_Network][Network][Replication][Loading][Persistence]
+<2026-12-19T02:39:52.564Z> [Notice] <CContextEstablisherStepStart> Starting CET 'ModelWaitForViews' Context Establisher. TraceID: 36e4040c8c64884a83ce74aaf798257c [Team_Network][Network][Replication][Loading]
+<2026-12-19T02:39:52.628Z> [Notice] <Channel Connection Complete> map="megamap" gamerules="SC_Frontend" hostType="Replicant" remoteAddr=203.0.113.2:64337 localAddr=0.0.0.0:64090 connection={3, 0} session=0000000000000001 node_id=00000000-0000-4000-8000-000000000004 nickname="TestPilot" playerGEID=100000000001 uptime_secs=0.075320 [Team_Network][Network][Gateway]
+<2026-12-19T02:39:52.644Z> [Notice] <ContextEstablisherTaskFinished> establisher="Network" message="CET completed" taskname="WaitForConnectionEstablished" state=eCVS_Initial(0) status="Finished" runningTime=0.089693 timeoutOffset=0.000000 numRuns=6 map="megamap" gamerules="SC_Frontend" sessionId="0000000000000001" [Team_Network][Network][Replication][Loading][Persistence]
+<2026-12-19T02:39:52.953Z> [Notice] <ContextEstablisher State Change Delivery Result> Received a delivery notification for a remote state change. delivered=1 oldState=1 newState=2 localState=3 remoteState=3 modelState=3 ViewName="Replicant 203.0.113.2:64337" connection={3, 0} node_id=00000000-0000-4000-8000-000000000010 local_node_id=00000000-0000-4000-8000-000000000002 playerGEID=100000000001 localHostType=GameClient remoteHostType=Replicant sessionId="0000000000000001" [Team_Network][Network][Replication][Loading][Protocol][Send]
+<2026-12-19T02:39:52.967Z> [Notice] <Update Shard Id> New Shard Id: pub_use1b_13459838_190. Old Shard Id [Team_OnlineTech][Telemetry][Services]
+<2026-12-19T02:39:52.968Z> [Notice] <ContextEstablisher Remote Change State Success> Remote host changed state. newState=9 localState=3 remoteState=3 modelState=3ViewName="Replicant 203.0.113.2:64337" connection={3, 0} node_id=00000000-0000-4000-8000-000000000010 local_node_id=00000000-0000-4000-8000-000000000002 playerGEID=100000000001 localHostType=GameClient remoteHostType=Replicant sessionId="0000000000000001" [Team_Network][Network][Replication][Loading][Protocol][Receive]
+<2026-12-19T03:42:39.666Z> [Error] <CEntityComponentShopUIProvider::ClGetSelectedLocationData> Invalid inventory selection [Team_CoreGameplayFeatures][Shops]
+<2026-12-19T03:42:39.666Z> [Error] <CEntityComponentShopUIProvider::ClOnSubLocationsChanged> ItemLocationDropdownListSelectedIndex out of range [Team_CoreGameplayFeatures][Shops]
+<2026-12-19T03:42:44.602Z> [Notice] <Player-HasFinalizeDependencies-Unblocked> HasFinalizeDependencies returned false for Player Spawn Batch - Planet Parent:false [Team_EntitySystemTech][Entity]
+<2026-12-19T03:42:58.048Z> [Notice] <SystemQuit> CSystem::Quit invoked with - cause=30016, reason=User closed the application, exitCode=0, thread id=117588, main thread id=117588 [Team_Unknown][System]
+<2026-12-19T03:42:58.048Z> System Fast Shutdown (ExitOnQuit enabled)
+<2026-12-19T03:42:58.048Z> BaseInput - Shutting down all force feedback
+<2026-12-19T03:42:58.048Z> ActionGame - Shutting down all force feedback
+<2026-12-19T03:42:58.050Z> [CIG] CCIGBroker::FastShutdown
