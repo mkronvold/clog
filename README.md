@@ -36,7 +36,7 @@ The desktop window title is **Citizen Log**. Title bar (right side, left to righ
 Version is injected at build time:
 
 ```bash
-go build -ldflags "-X github.com/mkronvold/clog/internal/version.Version=0.2.3" ...
+go build -ldflags "-X github.com/mkronvold/clog/internal/version.Version=0.2.4" ...
 ```
 
 Untagged local builds report `dev`.
@@ -46,14 +46,14 @@ Untagged local builds report `dev`.
 WebView2 is required at runtime. The Windows icon is embedded from `cmd/clog/rsrc_windows_amd64.syso` (generated from `build/windows/icon.ico`).
 
 ```bat
-go build -tags desktop,production -ldflags "-H windowsgui -X github.com/mkronvold/clog/internal/version.Version=0.2.3" -o clog.exe ./cmd/clog
+go build -tags desktop,production -ldflags "-H windowsgui -X github.com/mkronvold/clog/internal/version.Version=0.2.4" -o clog.exe ./cmd/clog
 ```
 
 ### Linux amd64 GUI
 
 ```bash
 sudo apt-get install gcc libgtk-3-dev libwebkit2gtk-4.1-dev
-CGO_ENABLED=1 go build -tags desktop,production,webkit2_41 -ldflags "-X github.com/mkronvold/clog/internal/version.Version=0.2.3" -o clog ./cmd/clog
+CGO_ENABLED=1 go build -tags desktop,production,webkit2_41 -ldflags "-X github.com/mkronvold/clog/internal/version.Version=0.2.4" -o clog ./cmd/clog
 ```
 
 The Linux window icon comes from `build/appicon.png`. A desktop entry is in `packaging/clog.desktop` with `packaging/clog.png`.
@@ -126,7 +126,9 @@ Timestamps are RFC3339 with the machine's local offset. Trade and mission rows i
 - **By session**: cost, sales, profit, margin, session duration, and aUEC/h over that session duration
 - **By trade**: a run from the first buy to the last matching sell of those goods, with the same totals plus aUEC/h over the first-buy-to-last-sell span
 
-Each session card and trade-run card shows the locations visited as pills under the time range. Copy CSV exports the commodity table only. Copy image includes the location pills.
+Each session card and trade-run card shows the locations visited as pills under the time range. Click the header or chevron to collapse a card to that header. Collapse all and Expand all sit on the same row as By session / By trade. Click a column header to sort that table; the Total row stays last. The default commodity sort is alphabetical, with names containing Cryptokey grouped after the other commodities. Copy CSV exports the commodity table only, in the current sort. Copy image includes the location pills and the same sort.
+
+**G** (Group commodities) opens an expression such as `Medical + Food`. Terms are separated by `+` and match commodity names as case-insensitive substrings. A quoted term matches the whole name. Matching rows move into a nested group card. A row belongs to the first group that matches. The session header keeps the full-session totals, and the main table total becomes Ungrouped total while groups exist. Groups are stored in the browser or app local data, keyed by session id. `clog trades --group 'Medical + Food'` prints the group subtotals per session.
 
 Click the profit amount to open **Split profits**. Unrecorded costs are added to purchases first. The operational share is a percent (`10%`) or a flat amount (`50000`, `50,000`, `50k`) taken off the profit, and the net never goes below 0. With **Account for transfer fee (0.5%)**, one holder keeps a share and sends the other `ways - 1` transfers, paying 0.5% on top of each, so each share is `net / (1 + 1.005 * (ways - 1))`. The per-share amount is floored to a whole aUEC and shown as `aUEC per share`. The dialog remembers unrecorded costs, operational share, ways, and the fee checkbox. **Copy per share** copies only the digits. `clog split` uses the same calculation.
 
@@ -152,7 +154,7 @@ Auto-update is off by default. When enabled, clog checks at most once a day at s
 
 The GUI shows **Offline** when the telemetry port refuses the connection. `clog status --json` keeps the full dial error in `telemetry.error`.
 
-To cut a release, push a tag such as `v0.2.3`. The GitHub Actions workflow builds the Windows GUI exe, Linux GUI, and Linux CLI, then uploads those binaries plus `checksums.txt`.
+To cut a release, push a tag such as `v0.2.4`. The GitHub Actions workflow builds the Windows GUI exe, Linux GUI, and Linux CLI, then uploads those binaries plus `checksums.txt`.
 
 ## Telemetry passphrase
 

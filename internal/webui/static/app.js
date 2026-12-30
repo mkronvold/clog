@@ -53,6 +53,167 @@ let profitView = localStorage.getItem("clog.profitView") || "session";
 if (profitView === "session-hour") profitView = "session";
 if (profitView === "trade-hour") profitView = "trade";
 let tradeCards = [];
+let tradeSort = loadTradeSort();
+let groupDraft = null;
+
+function loadTradeSort() {
+  try {
+    const saved = JSON.parse(localStorage.getItem("clog.tradeSort") || "null");
+    if (saved && saved.key) return { key: saved.key, desc: !!saved.desc };
+  } catch (err) {}
+  return { key: "commodity", desc: false };
+}
+
+function saveTradeSort() {
+  localStorage.setItem("clog.tradeSort", JSON.stringify(tradeSort));
+}
+
+function collapsedCards() {
+  try { return JSON.parse(sessionStorage.getItem("clog.collapsedCards") || "{}") || {}; }
+  catch (err) { return {}; }
+}
+
+function setCollapsed(key, collapsed) {
+  const all = collapsedCards();
+  if (collapsed) all[key] = true;
+  else delete all[key];
+  sessionStorage.setItem("clog.collapsedCards", JSON.stringify(all));
+}
+
+function savedGroups() {
+  try { return JSON.parse(localStorage.getItem("clog.tradeGroups") || "{}") || {}; }
+  catch (err) { return {}; }
+}
+
+function setSavedGroups(key, exprs) {
+  const all = savedGroups();
+  if (exprs && exprs.length) all[key] = exprs;
+  else delete all[key];
+  localStorage.setItem("clog.tradeGroups", JSON.stringify(all));
+}
+
+function isCryptokey(name) {
+  return String(name || "").toLowerCase().includes("cryptokey");
+}
+
+function parseGroupExpr(expr) {
+  const text = String(expr || "").trim();
+  if (!text) throw new Error("group expression is empty");
+  const terms = [];
+  let buf = "";
+  let inQuote = false;
+  let quoted = false;
+  const flush = () => {
+    const term = buf.trim();
+    buf = "";
+    const exact = quoted;
+    quoted = false;
+    if (!term) throw new Error("group expression has an empty term");
+    terms.push({ text: term, exact });
+  };
+  for (const ch of text) {
+    if (ch === '"') {
+      inQuote = !inQuote;
+      if (inQuote) quoted = true;
+    } else if (ch === "+" && !inQuote) {
+      flush();
+    } else {
+      buf += ch;
+    }
+  }
+  if (inQuote) throw new Error("group expression has an unclosed quote");
+  flush();
+  return terms;
+}
+
+function matchCommodity(name, terms) {
+  const lower = String(name || "").toLowerCase();
+  return (terms || []).some((term) => {
+    const want = String(term.text || "").toLowerCase();
+    return term.exact ? lower === want : lower.includes(want);
+  });
+}
+
+function compareCommodity(a, b, key) {
+  const num = (x, y) => (x || 0) - (y || 0);
+  switch (key) {
+    case "buy_scu": return num(a.buy_scu, b.buy_scu);
+    case "cost": return num(a.cost, b.cost);
+    case "sell_scu": return num(a.sell_scu, b.sell_scu);
+    case "sale": return num(a.sale, b.sale);
+    case "profit": return num(a.profit, b.profit);
+    case "margin": return num(a.margin, b.margin);
+    case "profit_per_scu": return num(a.profit_per_scu, b.profit_per_scu);
+    case "auec_per_hour": return num(a.auec_per_hour, b.auec_per_hour);
+    default: return String(a.commodity || "").localeCompare(String(b.commodity || ""), undefined, { sensitivity: "base" });
+  }
+}
+
+function sortCommodities(rows, spec) {
+  const key = (spec && spec.key) || "commodity";
+  const desc = !!(spec && spec.desc);
+  return (rows || []).slice().sort((a, b) => {
+    if (key === "commodity") {
+      const ca = isCryptokey(a.commodity), cb = isCryptokey(b.commodity);
+      if (ca !== cb) return ca ? 1 : -1;
+    }
+    let cmp = compareCommodity(a, b, key);
+    if (!cmp) cmp = String(a.commodity || "").localeCompare(String(b.commodity || ""), undefined, { sensitivity: "base" });
+    return desc ? -cmp : cmp;
+  });
+}
+
+function commodityTotals(rows, durationSec) {
+  const out = { buy_scu: 0, sell_scu: 0, cost: 0, sale: 0, profit: 0, margin: 0, auec_per_hour: 0, commodities: rows || [] };
+  for (const row of rows || []) {
+    out.buy_scu += row.buy_scu || 0;
+    out.sell_scu += row.sell_scu || 0;
+    out.cost += row.cost || 0;
+    out.sale += row.sale || 0;
+  }
+  out.profit = out.sale - out.cost;
+  if (out.cost > 0) out.margin = out.profit / out.cost;
+  if (durationSec > 0) out.auec_per_hour = out.profit / (durationSec / 3600);
+  return out;
+}
+
+function assignGroups(rows, exprs, durationSec) {
+  const parsed = (exprs || []).map((expr) => ({ expr, terms: parseGroupExpr(expr) }));
+  const buckets = parsed.map(() => []);
+  const rest = [];
+  for (const row of rows || []) {
+    let placed = false;
+    for (let i = 0; i < parsed.length; i++) {
+      if (matchCommodity(row.commodity, parsed[i].terms)) {
+        buckets[i].push(row);
+        placed = true;
+        break;
+      }
+    }
+    if (!placed) rest.push(row);
+  }
+  return {
+    ungrouped: commodityTotals(sortCommodities(rest, tradeSort), durationSec),
+    groups: parsed.map((item, i) => {
+      const totals = commodityTotals(sortCommodities(buckets[i], tradeSort), durationSec);
+      totals.expr = item.expr;
+      totals.match_count = buckets[i].length;
+      return totals;
+    }),
+  };
+}
+
+function previewMatchCount(rows, expr, existing) {
+  const terms = parseGroupExpr(expr);
+  const taken = [];
+  for (const prev of existing || []) {
+    const prevTerms = parseGroupExpr(prev);
+    for (const row of rows || []) {
+      if (!taken.includes(row) && matchCommodity(row.commodity, prevTerms)) taken.push(row);
+    }
+  }
+  return (rows || []).filter((row) => !taken.includes(row) && matchCommodity(row.commodity, terms)).length;
+}
 
 document.querySelectorAll(".nav").forEach((btn) => {
   btn.addEventListener("click", () => {
@@ -303,14 +464,22 @@ function profitToggle() {
     ["session", "By session"],
     ["trade", "By trade"],
   ];
-  return `<div class="seg">${opts.map(([id, label]) => `<button data-by="${id}" class="${profitView === id ? "active" : ""}">${label}</button>`).join("")}</div>`;
+  return `<div class="trades-toolbar">
+    <div class="seg">${opts.map(([id, label]) => `<button data-by="${id}" class="${profitView === id ? "active" : ""}">${label}</button>`).join("")}</div>
+    <div class="trades-bulk">
+      <button type="button" id="collapse-all">Collapse all</button>
+      <button type="button" id="expand-all">Expand all</button>
+    </div>
+  </div>`;
 }
 
 const iconCSV = `<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2" width="10" height="12" rx="1.5" fill="none" stroke="currentColor"/><path d="M5 6h6M5 8.5h6M5 11h4" stroke="currentColor" fill="none"/></svg>`;
 const iconIMG = `<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="1.5" fill="none" stroke="currentColor"/><circle cx="6" cy="7" r="1.2" fill="currentColor"/><path d="M3.5 11.5 7 8.5l2 1.7 2.2-2.4 1.3 1.5" fill="none" stroke="currentColor"/></svg>`;
 
-function cardActions(idx) {
+function cardActions(idx, withGroup) {
+  const groupBtn = withGroup ? `<button class="icon-btn" data-group="${idx}" title="Group commodities" aria-label="Group commodities">G</button>` : "";
   return `<div class="card-actions">
+    ${groupBtn}
     <button class="icon-btn" data-copy="csv" data-idx="${idx}" title="Copy CSV" aria-label="Copy CSV">${iconCSV}</button>
     <button class="icon-btn" data-copy="image" data-idx="${idx}" title="Copy image" aria-label="Copy image">${iconIMG}</button>
   </div>`;
@@ -401,67 +570,124 @@ function rateLabel(n) {
   return Math.round(n || 0).toLocaleString() + " aUEC/h";
 }
 
+function cardKey(kind, g) {
+  if (kind === "session") return "session:" + (g.session_id || g.day || "");
+  return "trade:" + (g.session_id || "") + ":" + (g.started_at || "");
+}
+
+function pushTradeCard(card) {
+  const idx = tradeCards.length;
+  tradeCards.push(card);
+  return idx;
+}
+
+function groupFormHTML(key, commodities, exprs) {
+  if (!groupDraft || groupDraft.key !== key) return "";
+  let preview = "";
+  try {
+    if (groupDraft.text.trim()) preview = previewMatchCount(commodities, groupDraft.text, exprs) + " matches";
+  } catch (err) {
+    preview = err.message || String(err);
+  }
+  return `<div class="group-form">
+    <input id="group-expr" type="text" value="${escapeAttr(groupDraft.text)}" placeholder="Medical + Food" />
+    <span class="muted" id="group-preview">${escapeHTML(preview)}</span>
+    <button type="button" id="group-confirm">Group</button>
+    <button type="button" id="group-cancel">Cancel</button>
+  </div>`;
+}
+
+function renderGroupCards(parent, groups) {
+  return groups.map((group, gi) => {
+    const idx = pushTradeCard({
+      kind: "group",
+      title: group.expr,
+      range: parent.range,
+      started_at: parent.started_at,
+      ended_at: parent.ended_at,
+      locations: parent.locations,
+      duration_sec: parent.duration_sec,
+      cost: group.cost, sale: group.sale, profit: group.profit, margin: group.margin,
+      buy_scu: group.buy_scu, sell_scu: group.sell_scu,
+      auec_per_hour: group.auec_per_hour,
+      commodities: group.commodities || [],
+    });
+    return `<div class="card group-card">
+      <div class="card-head">
+        <h3>${escapeHTML(group.expr)} · profit <button type="button" class="profit-open ${group.profit>=0?"profit":"loss"}" data-split="${idx}">${auec(group.profit)}</button></h3>
+        <div class="card-actions">
+          <button class="icon-btn" data-copy="csv" data-idx="${idx}" title="Copy CSV" aria-label="Copy CSV">${iconCSV}</button>
+          <button class="icon-btn" data-copy="image" data-idx="${idx}" title="Copy image" aria-label="Copy image">${iconIMG}</button>
+          <button class="icon-btn" data-ungroup="${escapeAttr(parent.key)}" data-group-index="${gi}" title="Ungroup" aria-label="Ungroup">✕</button>
+        </div>
+      </div>
+      <div class="muted summary-line">cost ${group.cost} · sale ${group.sale} · profit ${group.profit} · margin ${((group.margin||0)*100).toFixed(1)}% · ${rateLabel(group.auec_per_hour)}</div>
+      ${commodityTable(group.commodities, group, "Total")}
+    </div>`;
+  }).join("");
+}
+
+function renderTradeCard(kind, g) {
+  const key = cardKey(kind, g);
+  const exprs = savedGroups()[key] || [];
+  let assigned;
+  try {
+    assigned = assignGroups(g.commodities || [], exprs, g.duration_sec);
+  } catch (err) {
+    assigned = assignGroups(g.commodities || [], [], g.duration_sec);
+  }
+  const mainRows = exprs.length ? assigned.ungrouped.commodities : sortCommodities(g.commodities || [], tradeSort);
+  const mainTotals = exprs.length ? assigned.ungrouped : g;
+  const idx = pushTradeCard({
+    kind,
+    key,
+    title: kind === "session" ? `${g.day} · ${g.session_id || "session"}` : "Trade run",
+    range: `${localStamp(g.started_at)} → ${localStamp(g.ended_at)}`,
+    started_at: g.started_at || "",
+    ended_at: g.ended_at || "",
+    locations: g.locations || [],
+    duration_sec: g.duration_sec,
+    cost: mainTotals.cost, sale: mainTotals.sale, profit: mainTotals.profit, margin: mainTotals.margin,
+    buy_scu: mainTotals.buy_scu, sell_scu: mainTotals.sell_scu,
+    auec_per_hour: mainTotals.auec_per_hour,
+    commodities: mainRows,
+  });
+  const collapsed = !!collapsedCards()[key];
+  const title = kind === "session"
+    ? `${g.day} · ${escapeHTML(g.session_id || "")} · profit <button type="button" class="profit-open ${g.profit>=0?"profit":"loss"}" data-split="${idx}" data-full-split="1">${auec(g.profit)}</button>`
+    : `${localStamp(g.started_at)} → ${localStamp(g.ended_at)} · profit <button type="button" class="profit-open ${g.profit>=0?"profit":"loss"}" data-split="${idx}" data-full-split="1">${auec(g.profit)}</button>`;
+  const summary = kind === "session"
+    ? `<div class="muted summary-line">${escapeHTML(localStamp(g.started_at))} → ${escapeHTML(localStamp(g.ended_at))}</div>
+       ${locationPills(g.locations)}
+       <div class="muted summary-line">duration ${fmtDur(g.duration_sec)} · cost ${g.cost} · sale ${g.sale} · margin ${((g.margin||0)*100).toFixed(1)}% · ${rateLabel(g.auec_per_hour)}</div>`
+    : `${locationPills(g.locations)}
+       <div class="muted summary-line">span ${fmtDur(g.duration_sec)} · cost ${g.cost} · sale ${g.sale} · margin ${((g.margin||0)*100).toFixed(1)}% · ${rateLabel(g.auec_per_hour)}</div>`;
+  tradeCards[idx].full = { cost: g.cost, sale: g.sale, profit: g.profit, title: tradeCards[idx].title };
+  return `<div class="card trade-card${collapsed ? " collapsed" : ""}" data-card-key="${escapeAttr(key)}" style="margin-bottom:12px">
+    <div class="card-head card-toggle">
+      <button type="button" class="chevron" data-collapse="${escapeAttr(key)}" aria-label="${collapsed ? "Expand" : "Collapse"}">${collapsed ? "▸" : "▾"}</button>
+      <h3>${title}</h3>
+      ${cardActions(idx, true)}
+    </div>
+    ${summary}
+    ${groupFormHTML(key, g.commodities || [], exprs)}
+    <div class="card-detail">
+      ${commodityTable(mainRows, mainTotals, exprs.length ? "Ungrouped total" : "Total")}
+      ${renderGroupCards({ key, range: `${localStamp(g.started_at)} → ${localStamp(g.ended_at)}`, started_at: g.started_at || "", ended_at: g.ended_at || "", locations: g.locations || [], duration_sec: g.duration_sec }, assigned.groups)}
+    </div>
+  </div>`;
+}
+
 async function renderTrades() {
   const data = await api.trades();
   const rows = data.trades || [];
   const sessions = data.pnl_by_session || [];
   const runs = data.pnl_runs || [];
+  tradeSource = { sessions, runs };
   tradeCards = [];
-  let body = "";
-  if (profitView !== "trade") {
-    body = sessions.map((g) => {
-      const idx = tradeCards.length;
-      tradeCards.push({
-        kind: "session",
-        title: `${g.day} · ${g.session_id || "session"}`,
-        range: `${localStamp(g.started_at)} → ${localStamp(g.ended_at)}`,
-        started_at: g.started_at || "",
-        ended_at: g.ended_at || "",
-        locations: g.locations || [],
-        duration_sec: g.duration_sec,
-        cost: g.cost, sale: g.sale, profit: g.profit, margin: g.margin,
-        buy_scu: g.buy_scu, sell_scu: g.sell_scu,
-        auec_per_hour: g.auec_per_hour,
-        commodities: g.commodities || [],
-      });
-      return `<div class="card trade-card" style="margin-bottom:12px">
-        <div class="card-head">
-          <h3>${g.day} · ${escapeHTML(g.session_id || "")} · profit <button type="button" class="profit-open ${g.profit>=0?"profit":"loss"}" data-split="${idx}">${auec(g.profit)}</button></h3>
-          ${cardActions(idx)}
-        </div>
-        <div class="muted summary-line">${escapeHTML(localStamp(g.started_at))} → ${escapeHTML(localStamp(g.ended_at))}</div>
-        ${locationPills(g.locations)}
-        <div class="muted summary-line">duration ${fmtDur(g.duration_sec)} · cost ${g.cost} · sale ${g.sale} · margin ${((g.margin||0)*100).toFixed(1)}% · ${rateLabel(g.auec_per_hour)}</div>
-        ${commodityTable(g.commodities, g)}
-      </div>`;
-    }).join("");
-  } else {
-    body = runs.map((g) => {
-      const idx = tradeCards.length;
-      tradeCards.push({
-        kind: "trade",
-        title: "Trade run",
-        range: `${localStamp(g.started_at)} → ${localStamp(g.ended_at)}`,
-        started_at: g.started_at || "",
-        ended_at: g.ended_at || "",
-        locations: g.locations || [],
-        duration_sec: g.duration_sec,
-        cost: g.cost, sale: g.sale, profit: g.profit, margin: g.margin,
-        buy_scu: g.buy_scu, sell_scu: g.sell_scu,
-        auec_per_hour: g.auec_per_hour,
-        commodities: g.commodities || [],
-      });
-      return `<div class="card trade-card" style="margin-bottom:12px">
-        <div class="card-head">
-          <h3>${localStamp(g.started_at)} → ${localStamp(g.ended_at)} · profit <button type="button" class="profit-open ${g.profit>=0?"profit":"loss"}" data-split="${idx}">${auec(g.profit)}</button></h3>
-          ${cardActions(idx)}
-        </div>
-        ${locationPills(g.locations)}
-        <div class="muted summary-line">span ${fmtDur(g.duration_sec)} · cost ${g.cost} · sale ${g.sale} · margin ${((g.margin||0)*100).toFixed(1)}% · ${rateLabel(g.auec_per_hour)}</div>
-        ${commodityTable(g.commodities, g)}
-      </div>`;
-    }).join("");
-  }
+  const body = profitView !== "trade"
+    ? sessions.map((g) => renderTradeCard("session", g)).join("")
+    : runs.map((g) => renderTradeCard("trade", g)).join("");
   $("view-trades").innerHTML = `
     ${profitToggle()}
     ${body || `<p class="hint">No trades yet.</p>`}
@@ -476,12 +702,111 @@ async function renderTrades() {
       renderTrades();
     };
   });
+  $("collapse-all").onclick = () => {
+    document.querySelectorAll("#view-trades .trade-card[data-card-key]").forEach((el) => setCollapsed(el.dataset.cardKey, true));
+    renderTrades();
+  };
+  $("expand-all").onclick = () => {
+    sessionStorage.setItem("clog.collapsedCards", "{}");
+    renderTrades();
+  };
   $("view-trades").querySelectorAll("[data-copy]").forEach((b) => {
-    b.onclick = () => copyCard(Number(b.dataset.idx), b.dataset.copy);
+    b.onclick = (e) => { e.stopPropagation(); copyCard(Number(b.dataset.idx), b.dataset.copy); };
   });
   $("view-trades").querySelectorAll("[data-split]").forEach((b) => {
-    b.onclick = () => openSplit(Number(b.dataset.split), b);
+    b.onclick = (e) => { e.stopPropagation(); openSplit(Number(b.dataset.split), b); };
   });
+  $("view-trades").querySelectorAll("[data-collapse]").forEach((b) => {
+    b.onclick = (e) => {
+      e.stopPropagation();
+      const key = b.dataset.collapse;
+      setCollapsed(key, !collapsedCards()[key]);
+      renderTrades();
+    };
+  });
+  $("view-trades").querySelectorAll(".card-toggle").forEach((head) => {
+    head.onclick = (e) => {
+      if (e.target.closest("button")) return;
+      const card = head.closest("[data-card-key]");
+      if (!card) return;
+      setCollapsed(card.dataset.cardKey, !collapsedCards()[card.dataset.cardKey]);
+      renderTrades();
+    };
+  });
+  $("view-trades").querySelectorAll("th[data-sort]").forEach((th) => {
+    th.onclick = () => {
+      const key = th.dataset.sort;
+      if (tradeSort.key === key) tradeSort = { key, desc: !tradeSort.desc };
+      else tradeSort = { key, desc: false };
+      saveTradeSort();
+      renderTrades();
+    };
+  });
+  $("view-trades").querySelectorAll("[data-group]").forEach((b) => {
+    b.onclick = (e) => {
+      e.stopPropagation();
+      const card = tradeCards[Number(b.dataset.group)];
+      groupDraft = { key: card.key, text: "" };
+      renderTrades();
+      const input = $("group-expr");
+      if (input) input.focus();
+    };
+  });
+  const expr = $("group-expr");
+  if (expr) {
+    expr.oninput = () => {
+      groupDraft.text = expr.value;
+      const card = document.querySelector(`[data-card-key="${CSS.escape(groupDraft.key)}"]`);
+      const preview = $("group-preview");
+      if (!preview) return;
+      try {
+        preview.textContent = expr.value.trim() ? previewMatchCount(currentCardCommodities(groupDraft.key), expr.value, savedGroups()[groupDraft.key] || []) + " matches" : "";
+      } catch (err) {
+        preview.textContent = err.message || String(err);
+      }
+    };
+    $("group-confirm").onclick = () => confirmGroup();
+    $("group-cancel").onclick = () => { groupDraft = null; renderTrades(); };
+    expr.onkeydown = (e) => {
+      if (e.key === "Enter") confirmGroup();
+      if (e.key === "Escape") { groupDraft = null; renderTrades(); }
+    };
+  }
+  $("view-trades").querySelectorAll("[data-ungroup]").forEach((b) => {
+    b.onclick = () => {
+      const key = b.dataset.ungroup;
+      const exprs = (savedGroups()[key] || []).slice();
+      exprs.splice(Number(b.dataset.groupIndex), 1);
+      setSavedGroups(key, exprs);
+      renderTrades();
+    };
+  });
+  wrapTables($("view-trades"));
+}
+
+let tradeSource = { sessions: [], runs: [] };
+
+function currentCardCommodities(key) {
+  const session = (tradeSource.sessions || []).find((g) => cardKey("session", g) === key);
+  if (session) return session.commodities || [];
+  const run = (tradeSource.runs || []).find((g) => cardKey("trade", g) === key);
+  return run ? (run.commodities || []) : [];
+}
+
+function confirmGroup() {
+  if (!groupDraft) return;
+  const text = (groupDraft.text || "").trim();
+  try {
+    parseGroupExpr(text);
+  } catch (err) {
+    toast(err.message || String(err));
+    return;
+  }
+  const exprs = (savedGroups()[groupDraft.key] || []).slice();
+  exprs.push(text);
+  setSavedGroups(groupDraft.key, exprs);
+  groupDraft = null;
+  renderTrades();
 }
 
 function rat(n, d = 1n) {
@@ -593,10 +918,10 @@ let splitReturnFocus = null;
 function openSplit(idx, opener) {
   const card = tradeCards[idx];
   if (!card) return;
-  splitCard = card;
+  splitCard = card.full ? { ...card, ...card.full } : card;
   splitReturnFocus = opener || document.activeElement;
   const prefs = splitPrefs();
-  $("split-source").textContent = `${card.title} · purchases ${card.cost} · sales ${card.sale} · profit ${card.profit}`;
+  $("split-source").textContent = `${splitCard.title} · purchases ${splitCard.cost} · sales ${splitCard.sale} · profit ${splitCard.profit}`;
   $("split-unrecorded").value = prefs.unrecorded;
   $("split-op").value = prefs.op;
   $("split-ways").value = prefs.ways;
@@ -673,20 +998,30 @@ async function copyPerShare() {
   }
 }
 
-function commodityTable(list, totals) {
+function sortMark(key) {
+  if (tradeSort.key !== key) return "";
+  return tradeSort.desc ? " ▼" : " ▲";
+}
+
+function commodityTable(list, totals, totalLabel) {
+  const cols = [
+    ["commodity", "Commodity"], ["buy_scu", "Buy SCU"], ["cost", "Cost"], ["sell_scu", "Sell SCU"],
+    ["sale", "Sale"], ["profit", "Profit"], ["margin", "Margin"], ["profit_per_scu", "/SCU"], ["auec_per_hour", "aUEC/h"],
+  ];
+  const head = cols.map(([key, label]) => `<th class="${key === "commodity" ? "" : "num"} sortable" data-sort="${key}">${label}${sortMark(key)}</th>`).join("");
   const rows = (list || []).map((c) => `<tr>
         <td>${escapeHTML(c.commodity)}</td><td class="num">${c.buy_scu}</td><td class="num">${c.cost}</td>
         <td class="num">${c.sell_scu}</td><td class="num">${c.sale}</td><td class="num">${c.profit}</td>
         <td class="num">${((c.margin||0)*100).toFixed(1)}%</td><td class="num">${Math.round(c.profit_per_scu||0)}</td>
         <td class="num">${Math.round(c.auec_per_hour||0)}</td>
       </tr>`).join("");
-  const tot = totals ? `<tr>
-        <td>Total</td><td class="num">${totals.buy_scu || 0}</td><td class="num">${totals.cost || 0}</td>
+  const tot = totals ? `<tr class="total-row">
+        <td>${escapeHTML(totalLabel || "Total")}</td><td class="num">${totals.buy_scu || 0}</td><td class="num">${totals.cost || 0}</td>
         <td class="num">${totals.sell_scu || 0}</td><td class="num">${totals.sale || 0}</td><td class="num">${totals.profit || 0}</td>
         <td class="num">${((totals.margin||0)*100).toFixed(1)}%</td><td></td>
         <td class="num">${Math.round(totals.auec_per_hour||0)}</td>
       </tr>` : "";
-  return `<table><thead><tr><th>Commodity</th><th class="num">Buy SCU</th><th class="num">Cost</th><th class="num">Sell SCU</th><th class="num">Sale</th><th class="num">Profit</th><th class="num">Margin</th><th class="num">/SCU</th><th class="num">aUEC/h</th></tr></thead>
+  return `<table><thead><tr>${head}</tr></thead>
       <tbody>${rows}${tot}</tbody></table>`;
 }
 

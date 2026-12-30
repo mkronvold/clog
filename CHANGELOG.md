@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.4
+
+- Collapse session and trade cards to the header, times, location pills, and summary. Collapse all and Expand all sit beside the By session / By trade toggle.
+- Sort a commodity table by clicking a column header. The default commodity sort keeps cryptokeys together after the other names. Copy CSV and Copy image follow the current sort.
+- Group commodities on a session or trade card with an expression such as `Medical + Food`. Groups stay with that session, and `clog trades --group` prints the same subtotals.
+
 ## 0.2.3
 
 - Split profits remembers unrecorded costs along with the other inputs, shows unrecorded costs in the breakdown, and labels the result as aUEC per share.

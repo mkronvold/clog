@@ -51,6 +51,7 @@ type options struct {
 	ways       string
 	fee        bool
 	trade      string
+	group      string
 }
 
 func Run(args []string) int {
@@ -270,6 +271,14 @@ func parseCmd(opts options, args []string) (options, []string, error) {
 			opts.sort = v
 		case strings.HasPrefix(a, "--sort="):
 			opts.sort = strings.TrimPrefix(a, "--sort=")
+		case a == "--group":
+			v, err := need()
+			if err != nil {
+				return opts, nil, err
+			}
+			opts.group = v
+		case strings.HasPrefix(a, "--group="):
+			opts.group = strings.TrimPrefix(a, "--group=")
 		case a == "--by":
 			v, err := need()
 			if err != nil {
@@ -300,7 +309,7 @@ Usage:
   clog                         Open the native desktop window
   clog gui                     Open the native desktop window
   clog sessions [--since 7d] [--day YYYY-MM-DD] [--json]
-  clog trades [--day YYYY-MM-DD] [--session ID] [--by session|trade] [--json] [--csv]
+  clog trades [--day YYYY-MM-DD] [--session ID] [--by session|trade] [--group EXPR] [--json] [--csv]
   clog split --profit N [--unrecorded N] [--op 10%|N] [--ways N] [--fee] [--json]
   clog split --session ID [--unrecorded N] [--op 10%|N] [--ways N] [--fee] [--json]
   clog split --trade N [--unrecorded N] [--op 10%|N] [--ways N] [--fee] [--json]
@@ -442,6 +451,25 @@ func cmdTrades(a *app.App, opts options) int {
 			return ExitError
 		}
 		fmt.Print(text)
+		return ExitOK
+	}
+	if opts.group != "" {
+		views, err := query.SessionGroupViews(pnlSess, opts.group)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return ExitUsage
+		}
+		if opts.json {
+			return writeJSON(map[string]any{
+				"group":    opts.group,
+				"sessions": views,
+			})
+		}
+		for _, view := range views {
+			g := view.Group
+			fmt.Printf("%s  %s  matches %d  cost %d  sale %d  profit %d  margin %.1f%%  %.0f aUEC/h\n",
+				view.Day, view.SessionID, g.MatchCount, g.Cost, g.Sale, g.Profit, g.Margin*100, g.AUECPerHour)
+		}
 		return ExitOK
 	}
 	if opts.json {
