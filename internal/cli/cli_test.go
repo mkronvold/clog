@@ -37,6 +37,9 @@ func TestImportAndSessionsJSON(t *testing.T) {
 	if code := Run([]string{"trades", "--by", "session-hour"}); code != ExitOK {
 		t.Fatalf("session-hour alias exit %d", code)
 	}
+	if code := Run([]string{"split", "--profit", "1000", "--ways", "2", "--fee", "--json"}); code != ExitOK {
+		t.Fatalf("split exit %d", code)
+	}
 	if code := Run([]string{"--version"}); code != ExitOK {
 		t.Fatalf("version exit %d", code)
 	}

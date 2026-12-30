@@ -160,6 +160,9 @@ th.sortable:hover { color: var(--text); }
 .modal-card select option { background: var(--bg2); color: var(--text); }
 .row { display: flex; gap: 8px; align-items: center; }
 .row.end { justify-content: flex-end; margin-top: 12px; }
+button.profit-open {
+  background: none; border: 0; padding: 0; font: inherit; color: inherit;
+}
 button.primary, .row button, .modal-card button {
   background: var(--bg3); color: var(--text); border: 1px solid var(--line); border-radius: 6px;
   padding: 8px 12px; cursor: pointer; white-space: nowrap;
@@ -170,6 +173,14 @@ button.primary { background: #1d4e57; border-color: #2a7a88; }
   display: block; width: 100%; text-align: left; margin: 4px 0;
 }
 
+.profit-open {
+  cursor: pointer; text-decoration: underline; text-underline-offset: 2px;
+}
+.split-breakdown { margin: 12px 0 0; }
+.split-breakdown div { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.split-breakdown dt { color: var(--muted); }
+.split-breakdown dd { margin: 0; font-variant-numeric: tabular-nums; }
+.split-share { margin-top: 14px; font-size: 28px; font-weight: 700; color: var(--accent2); }
 .trade-card { position: relative; }
 .card-head {
   display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;

@@ -71,6 +71,16 @@ $("cfg-find").onclick = findInstalls;
 $("cfg-import").onclick = importLogs;
 $("cfg-browse").onclick = browseGame;
 $("cfg-browse-shader").onclick = browseShader;
+$("split-close").onclick = closeSplit;
+$("split").addEventListener("click", (e) => { if (e.target === $("split")) closeSplit(); });
+["split-unrecorded", "split-op", "split-ways", "split-fee"].forEach((id) => {
+  $(id).addEventListener("input", () => { saveSplitPrefs(); renderSplit(); });
+  $(id).addEventListener("change", () => { saveSplitPrefs(); renderSplit(); });
+});
+$("split-copy").onclick = copyPerShare;
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !$("split").classList.contains("hidden")) closeSplit();
+});
 $("cfg-check-update").onclick = checkUpdate;
 $("cfg-update-now").onclick = installUpdate;
 
@@ -334,7 +344,7 @@ async function renderTrades() {
       });
       return `<div class="card trade-card" style="margin-bottom:12px">
         <div class="card-head">
-          <h3>${g.day} · ${escapeHTML(g.session_id || "")} · profit <span class="${g.profit>=0?"profit":"loss"}">${auec(g.profit)}</span></h3>
+          <h3>${g.day} · ${escapeHTML(g.session_id || "")} · profit <button type="button" class="profit-open ${g.profit>=0?"profit":"loss"}" data-split="${idx}">${auec(g.profit)}</button></h3>
           ${cardActions(idx)}
         </div>
         <div class="muted summary-line">${escapeHTML(localStamp(g.started_at))} → ${escapeHTML(localStamp(g.ended_at))}${locLabel(g.locations) ? " · " + escapeHTML(locLabel(g.locations)) : ""}</div>
@@ -360,7 +370,7 @@ async function renderTrades() {
       });
       return `<div class="card trade-card" style="margin-bottom:12px">
         <div class="card-head">
-          <h3>${localStamp(g.started_at)} → ${localStamp(g.ended_at)} · profit <span class="${g.profit>=0?"profit":"loss"}">${auec(g.profit)}</span></h3>
+          <h3>${localStamp(g.started_at)} → ${localStamp(g.ended_at)} · profit <button type="button" class="profit-open ${g.profit>=0?"profit":"loss"}" data-split="${idx}">${auec(g.profit)}</button></h3>
           ${cardActions(idx)}
         </div>
         <div class="muted summary-line">${locLabel(g.locations) ? escapeHTML(locLabel(g.locations)) + " · " : ""}span ${fmtDur(g.duration_sec)} · cost ${g.cost} · sale ${g.sale} · margin ${((g.margin||0)*100).toFixed(1)}% · ${rateLabel(g.auec_per_hour)}</div>
@@ -385,6 +395,134 @@ async function renderTrades() {
   $("view-trades").querySelectorAll("[data-copy]").forEach((b) => {
     b.onclick = () => copyCard(Number(b.dataset.idx), b.dataset.copy);
   });
+  $("view-trades").querySelectorAll("[data-split]").forEach((b) => {
+    b.onclick = () => openSplit(Number(b.dataset.split));
+  });
+}
+
+const TRANSFER_FEE_RATE = 0.005;
+
+function parseOpJS(raw) {
+  let s = String(raw || "").trim().replace(/,/g, "").replace(/ /g, "");
+  if (!s) return { percent: false, value: 0 };
+  if (s.endsWith("%")) {
+    const n = Number(s.slice(0, -1));
+    if (!Number.isFinite(n) || n < 0) throw new Error("Invalid operational share");
+    return { percent: true, value: n };
+  }
+  let mult = 1;
+  if (/k$/i.test(s)) { mult = 1000; s = s.slice(0, -1); }
+  const n = Number(s);
+  if (!Number.isFinite(n) || n < 0) throw new Error("Invalid operational share");
+  return { percent: false, value: n * mult };
+}
+
+function computeSplit(input) {
+  const ways = Math.max(1, Math.floor(Number(input.ways) || 1));
+  const unrecorded = Math.max(0, Math.floor(Number(String(input.unrecorded || "0").replace(/,/g, "")) || 0));
+  const purchases = Number(input.purchases) || 0;
+  const sales = Number(input.sales) || 0;
+  const adjusted = purchases + unrecorded;
+  const profit = sales - adjusted;
+  const op = parseOpJS(input.op);
+  let opAmount = op.percent ? (op.value / 100) * profit : op.value;
+  if (opAmount < 0) opAmount = 0;
+  let net = profit - opAmount;
+  if (net < 0) net = 0;
+  const out = {
+    adjusted, profit, opAmount: Math.floor(opAmount), net: Math.floor(net), ways,
+    fee: !!input.fee, perShare: 0, feePer: 0, totalFee: 0, note: "",
+  };
+  if (profit <= 0 || net <= 0) {
+    out.note = "No profit to split.";
+    return out;
+  }
+  let share = net / ways;
+  if (input.fee && ways > 1) {
+    share = net / (1 + (1 + TRANSFER_FEE_RATE) * (ways - 1));
+    out.feePer = Math.floor(TRANSFER_FEE_RATE * share);
+    out.totalFee = Math.floor(TRANSFER_FEE_RATE * share * (ways - 1));
+  }
+  out.perShare = Math.max(0, Math.floor(share));
+  return out;
+}
+
+function splitPrefs() {
+  return {
+    ways: localStorage.getItem("clog.split.ways") || "1",
+    op: localStorage.getItem("clog.split.op") || "",
+    fee: localStorage.getItem("clog.split.fee") === "1",
+  };
+}
+
+function saveSplitPrefs() {
+  localStorage.setItem("clog.split.ways", $("split-ways").value || "1");
+  localStorage.setItem("clog.split.op", $("split-op").value || "");
+  localStorage.setItem("clog.split.fee", $("split-fee").checked ? "1" : "0");
+}
+
+let splitCard = null;
+
+function openSplit(idx) {
+  const card = tradeCards[idx];
+  if (!card) return;
+  splitCard = card;
+  const prefs = splitPrefs();
+  $("split-source").textContent = `${card.title} · purchases ${card.cost} · sales ${card.sale} · profit ${card.profit}`;
+  $("split-unrecorded").value = "0";
+  $("split-op").value = prefs.op;
+  $("split-ways").value = prefs.ways;
+  $("split-fee").checked = prefs.fee;
+  $("split").classList.remove("hidden");
+  renderSplit();
+  $("split-unrecorded").focus();
+}
+
+function closeSplit() {
+  $("split").classList.add("hidden");
+  splitCard = null;
+}
+
+function renderSplit() {
+  if (!splitCard) return;
+  let res;
+  try {
+    res = computeSplit({
+      purchases: splitCard.cost,
+      sales: splitCard.sale,
+      unrecorded: $("split-unrecorded").value,
+      op: $("split-op").value,
+      ways: $("split-ways").value,
+      fee: $("split-fee").checked,
+    });
+  } catch (err) {
+    $("split-note").textContent = err.message || String(err);
+    return;
+  }
+  const rows = [
+    ["Adjusted purchases", res.adjusted],
+    ["Profit", res.profit],
+    ["Operational share", res.opAmount],
+    ["Net", res.net],
+  ];
+  if (res.fee && res.ways > 1) {
+    rows.push(["Fee per transfer", res.feePer], ["Total fee", res.totalFee]);
+  }
+  $("split-breakdown").innerHTML = rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${Number(v).toLocaleString()} aUEC</dd></div>`).join("");
+  $("split-share").textContent = res.perShare.toLocaleString() + " aUEC";
+  $("split-note").textContent = res.note || "Per share, floored to a whole aUEC.";
+  $("split-copy").dataset.amount = String(res.perShare);
+}
+
+async function copyPerShare() {
+  const amount = $("split-copy").dataset.amount || "0";
+  try {
+    await copyText(amount);
+    toast("Copied");
+    closeSplit();
+  } catch (err) {
+    $("split-note").textContent = err.message || String(err);
+  }
 }
 
 function commodityTable(list, totals) {
