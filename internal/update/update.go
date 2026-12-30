@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/mkronvold/clog/internal/version"
@@ -79,7 +80,20 @@ func Check() (CheckResult, error) {
 	return res, nil
 }
 
+// ErrUpdateInProgress is returned when another Apply call is already running.
+var ErrUpdateInProgress = errors.New("update already in progress")
+
+var applyMu sync.Mutex
+
 func Apply() error {
+	if !applyMu.TryLock() {
+		return ErrUpdateInProgress
+	}
+	defer applyMu.Unlock()
+	return applyLocked()
+}
+
+func applyLocked() error {
 	rel, err := latestRelease()
 	if errors.Is(err, ErrNoRelease) {
 		return ErrNoRelease
@@ -108,20 +122,36 @@ func Apply() error {
 		return err
 	}
 	exe, _ = filepath.EvalSymlinks(exe)
-	tmp := exe + ".new"
+	tmpFile, err := os.CreateTemp(filepath.Dir(exe), ".clog-update-*")
+	if err != nil {
+		return err
+	}
+	tmp := tmpFile.Name()
+	_ = tmpFile.Close()
+	defer os.Remove(tmp)
 	if err := download(asset.URL, tmp); err != nil {
 		return err
 	}
 	got, err := fileSHA256(tmp)
 	if err != nil {
-		os.Remove(tmp)
 		return err
 	}
 	if !strings.EqualFold(got, want) {
-		os.Remove(tmp)
 		return fmt.Errorf("checksum mismatch for %s", asset.Name)
 	}
-	return replaceExecutable(exe, tmp)
+	// Re-read the file that will be renamed so a concurrent writer cannot
+	// swap the bytes after the checksum was computed.
+	got, err = fileSHA256(tmp)
+	if err != nil {
+		return err
+	}
+	if !strings.EqualFold(got, want) {
+		return fmt.Errorf("checksum mismatch for %s", asset.Name)
+	}
+	if err := replaceExecutable(exe, tmp); err != nil {
+		return err
+	}
+	return nil
 }
 
 func latestRelease() (*Release, error) {

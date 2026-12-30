@@ -66,6 +66,31 @@ func (c *Client) Snapshot() Snapshot {
 	return c.snap
 }
 
+// WaitFirst waits up to timeout for the first telemetry result: connected,
+// a terminal status, or an error. "idle" and "connecting" are not results.
+func (c *Client) WaitFirst(timeout time.Duration) Snapshot {
+	deadline := time.Now().Add(timeout)
+	for {
+		s := c.Snapshot()
+		if telemetrySettled(s) {
+			return s
+		}
+		if time.Now().After(deadline) {
+			return s
+		}
+		time.Sleep(40 * time.Millisecond)
+	}
+}
+
+func telemetrySettled(s Snapshot) bool {
+	switch s.Status {
+	case "", "idle", "connecting":
+		return false
+	default:
+		return true
+	}
+}
+
 func (c *Client) Start() {
 	c.Stop()
 	if c.passphrase == "" {

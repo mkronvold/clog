@@ -1,12 +1,15 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io/fs"
 	"net"
 	"net/http"
+	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/mkronvold/clog/internal/app"
@@ -18,6 +21,22 @@ import (
 	"github.com/mkronvold/clog/internal/webui"
 )
 
+var (
+	restartOnce sync.Once
+	restartCh   = make(chan struct{})
+)
+
+func requestRestart() {
+	restartOnce.Do(func() { close(restartCh) })
+}
+
+func osArgs() []string {
+	if len(os.Args) > 1 {
+		return os.Args[1:]
+	}
+	return nil
+}
+
 func ListenAndServe(addr string, a *app.App) error {
 	host, _, err := net.SplitHostPort(addr)
 	if err != nil {
@@ -26,7 +45,25 @@ func ListenAndServe(addr string, a *app.App) error {
 	if host != "127.0.0.1" && host != "localhost" && host != "::1" {
 		return fmt.Errorf("serve binds to localhost only, got %q", addr)
 	}
-	return http.ListenAndServe(addr, Handler(a))
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return err
+	}
+	srv := &http.Server{Handler: Handler(a)}
+	errCh := make(chan error, 1)
+	go func() { errCh <- srv.Serve(ln) }()
+	select {
+	case err := <-errCh:
+		if err == http.ErrServerClosed {
+			return nil
+		}
+		return err
+	case <-restartCh:
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		_ = srv.Shutdown(ctx)
+		return reexec()
+	}
 }
 
 func Handler(a *app.App) http.Handler {
@@ -91,6 +128,9 @@ func Handler(a *app.App) http.Handler {
 			http.Error(w, "POST only", 405)
 			return
 		}
+		if !guardMutation(w, r) {
+			return
+		}
 		var body struct {
 			Sort string `json:"sort"`
 			Desc bool   `json:"desc"`
@@ -114,6 +154,9 @@ func Handler(a *app.App) http.Handler {
 			cfg.TelemetryPassphrase = mask(cfg.TelemetryPassphrase)
 			writeJSON(w, cfg)
 		case http.MethodPost, http.MethodPut:
+			if !guardMutation(w, r) {
+				return
+			}
 			var cfg config.Config
 			if err := json.NewDecoder(r.Body).Decode(&cfg); err != nil {
 				http.Error(w, err.Error(), 400)
@@ -160,6 +203,9 @@ func Handler(a *app.App) http.Handler {
 			http.Error(w, "method not allowed", 405)
 			return
 		}
+		if !guardMutation(w, r) {
+			return
+		}
 		if r.URL.Query().Get("background") == "1" {
 			a.ImportBackground(r.URL.Query().Get("path"))
 			writeJSON(w, map[string]any{"started": true})
@@ -192,11 +238,21 @@ func Handler(a *app.App) http.Handler {
 			http.Error(w, "POST only", 405)
 			return
 		}
+		if !guardMutation(w, r) {
+			return
+		}
 		if err := update.Apply(); err != nil {
 			http.Error(w, err.Error(), 400)
 			return
 		}
-		writeJSON(w, map[string]any{"ok": true})
+		writeJSON(w, map[string]any{"ok": true, "restart": true})
+		if f, ok := w.(http.Flusher); ok {
+			f.Flush()
+		}
+		go func() {
+			time.Sleep(200 * time.Millisecond)
+			requestRestart()
+		}()
 	})
 	mux.HandleFunc("/api/passphrase", func(w http.ResponseWriter, r *http.Request) {
 		found := a.PassphraseStatus()
@@ -235,7 +291,13 @@ func Handler(a *app.App) http.Handler {
 		panic(err)
 	}
 	mux.Handle("/", http.FileServer(http.FS(static)))
-	return mux
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !loopbackHost(r.Host) {
+			http.Error(w, "invalid host", http.StatusForbidden)
+			return
+		}
+		mux.ServeHTTP(w, r)
+	})
 }
 
 func sessionsFromReq(a *app.App, r *http.Request) ([]parser.Session, error) {

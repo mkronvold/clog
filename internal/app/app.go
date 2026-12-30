@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -348,6 +349,15 @@ func localizeSession(s *parser.Session) {
 	}
 }
 
+// WaitTelemetry waits briefly for the first telemetry connection result.
+// With no passphrase, telemetry was never started, so there is nothing to wait for.
+func (a *App) WaitTelemetry(timeout time.Duration) {
+	if a.Tele == nil || strings.TrimSpace(a.Cfg.TelemetryPassphrase) == "" {
+		return
+	}
+	a.Tele.WaitFirst(timeout)
+}
+
 func (a *App) Status() Status {
 	st := Status{
 		GameRunning: metrics.GameRunning(),
@@ -355,6 +365,10 @@ func (a *App) Status() Status {
 		Channel:     a.Cfg.Channel,
 		Metrics:     metrics.Collect(a.Cfg.GameDir, a.Cfg.ShaderCacheDir),
 		Telemetry:   a.Tele.Snapshot(),
+	}
+	if strings.TrimSpace(a.Cfg.TelemetryPassphrase) == "" {
+		st.Telemetry.Status = "no passphrase"
+		st.Telemetry.Connected = false
 	}
 	if sess, err := a.Store.LatestSession(); err == nil && sess != nil {
 		st.SessionID = sess.ID

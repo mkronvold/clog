@@ -3,6 +3,7 @@ package telemetry
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/mkronvold/clog/internal/telemetry/pb"
 	"google.golang.org/grpc/codes"
@@ -38,6 +39,16 @@ func TestFromFrameShardNameAndServerStats(t *testing.T) {
 	}
 	if !snap.HasServer || snap.ServerFPS != 54 || snap.ServerFrameMS != 120 || snap.ServerHitch != 3 {
 		t.Fatalf("server stats %+v", snap)
+	}
+}
+
+func TestWaitFirstSeesConnectionError(t *testing.T) {
+	c := New("127.0.0.1:1", "test-pass")
+	c.Start()
+	defer c.Stop()
+	s := c.WaitFirst(1500 * time.Millisecond)
+	if s.Status != "Offline" || s.Error == "" {
+		t.Fatalf("snapshot %+v", s)
 	}
 }
 

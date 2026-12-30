@@ -728,12 +728,28 @@ async function checkUpdate() {
   }
 }
 
+async function waitForServer() {
+  for (let i = 0; i < 40; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    try {
+      const r = await fetch("/api/version", { cache: "no-store" });
+      if (r.ok) return;
+    } catch (_) {}
+  }
+  throw new Error("Server did not come back after the update");
+}
+
 async function installUpdate() {
   $("cfg-update-now").disabled = true;
   $("cfg-update-msg").textContent = "Downloading and verifying…";
   try {
     await api.applyUpdate();
     $("cfg-update-msg").textContent = "Update installed. Restarting…";
+    if (!native) {
+      await waitForServer();
+      location.reload();
+      return;
+    }
   } catch (err) {
     $("cfg-update-msg").textContent = err.message || String(err);
     $("cfg-update-now").disabled = false;

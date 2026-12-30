@@ -319,7 +319,22 @@ func cmdUpdate() int {
 		return ExitError
 	}
 	fmt.Println("updated")
+	if err := update.Restart(restartArgs(os.Args[1:])); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return ExitError
+	}
 	return ExitOK
+}
+
+func restartArgs(args []string) []string {
+	out := make([]string, 0, len(args))
+	for _, a := range args {
+		if a == "--update" {
+			continue
+		}
+		out = append(out, a)
+	}
+	return out
 }
 
 func cmdAutoUpdate(v string) int {
@@ -507,6 +522,7 @@ func fmtFPS(s parser.FPSStats) string {
 
 func cmdStatus(a *app.App, opts options) int {
 	a.StartLive()
+	a.WaitTelemetry(1500 * time.Millisecond)
 	st := a.Status()
 	if opts.json {
 		return writeJSON(st)
