@@ -36,7 +36,7 @@ The desktop window title is **Citizen Log**. Title bar (right side, left to righ
 Version is injected at build time:
 
 ```bash
-go build -ldflags "-X github.com/mkronvold/clog/internal/version.Version=0.1.0" ...
+go build -ldflags "-X github.com/mkronvold/clog/internal/version.Version=0.2.1" ...
 ```
 
 Untagged local builds report `dev`.
@@ -46,14 +46,14 @@ Untagged local builds report `dev`.
 WebView2 is required at runtime. The Windows icon is embedded from `cmd/clog/rsrc_windows_amd64.syso` (generated from `build/windows/icon.ico`).
 
 ```bat
-go build -tags desktop,production -ldflags "-H windowsgui -X github.com/mkronvold/clog/internal/version.Version=0.1.0" -o clog.exe ./cmd/clog
+go build -tags desktop,production -ldflags "-H windowsgui -X github.com/mkronvold/clog/internal/version.Version=0.2.1" -o clog.exe ./cmd/clog
 ```
 
 ### Linux amd64 GUI
 
 ```bash
 sudo apt-get install gcc libgtk-3-dev libwebkit2gtk-4.1-dev
-CGO_ENABLED=1 go build -tags desktop,production,webkit2_41 -ldflags "-X github.com/mkronvold/clog/internal/version.Version=0.1.0" -o clog ./cmd/clog
+CGO_ENABLED=1 go build -tags desktop,production,webkit2_41 -ldflags "-X github.com/mkronvold/clog/internal/version.Version=0.2.1" -o clog ./cmd/clog
 ```
 
 The Linux window icon comes from `build/appicon.png`. A desktop entry is in `packaging/clog.desktop` with `packaging/clog.png`.
@@ -141,11 +141,15 @@ The Servers shards table is sortable by clicking a column header. The chosen col
 
 ## Updates
 
-GitHub Releases on `mkronvold/clog` are the update source. `--check` reports whether a newer release exists. If the repository has no releases yet, `--check` prints that and exits 0; the Settings panel shows **No releases published yet**. `--update` downloads the matching asset, verifies SHA256 against `checksums.txt`, and replaces the running binary. On Windows the running exe is renamed aside first.
+GitHub Releases on `mkronvold/clog` are the update source. `--check` reports whether a newer release exists. If the repository has no releases yet, `--check` prints that and exits 0; the Settings panel shows **No releases published yet**. `--update` downloads the matching asset, verifies SHA256 against `checksums.txt`, and replaces the running binary. On Windows the running exe is renamed aside first. `--update` does not depend on the auto-update setting.
+
+When Settings finds a newer release, it shows **Update now** with the new version. That button downloads, verifies the checksum, replaces the binary, and restarts, whether or not auto-update is on.
 
 Auto-update is off by default. When enabled, clog checks at most once a day at startup.
 
-To cut a release, push a tag such as `v0.2.0`. The GitHub Actions workflow builds the Windows GUI exe, Linux GUI, and Linux CLI, then uploads those binaries plus `checksums.txt`.
+The GUI shows **Offline** when the telemetry port refuses the connection. `clog status --json` keeps the full dial error in `telemetry.error`.
+
+To cut a release, push a tag such as `v0.2.1`. The GitHub Actions workflow builds the Windows GUI exe, Linux GUI, and Linux CLI, then uploads those binaries plus `checksums.txt`.
 
 ## Telemetry passphrase
 

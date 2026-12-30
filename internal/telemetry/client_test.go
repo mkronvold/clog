@@ -1,9 +1,12 @@
 package telemetry
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/mkronvold/clog/internal/telemetry/pb"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 func TestFromFrameShardNameAndServerStats(t *testing.T) {
@@ -35,6 +38,19 @@ func TestFromFrameShardNameAndServerStats(t *testing.T) {
 	}
 	if !snap.HasServer || snap.ServerFPS != 54 || snap.ServerFrameMS != 120 || snap.ServerHitch != 3 {
 		t.Fatalf("server stats %+v", snap)
+	}
+}
+
+func TestDisplayStatusOfflineOnConnectionRefused(t *testing.T) {
+	err := status.Error(codes.Unavailable, `connection error: desc = "transport: Error while dialing: dial tcp 127.0.0.1:2942: connectex: No connection could be made because the target machine actively refused it."`)
+	if got := DisplayStatus(err); got != "Offline" {
+		t.Fatalf("got %q", got)
+	}
+	if got := DisplayStatus(errors.New("dial tcp 127.0.0.1:2942: connect: connection refused")); got != "Offline" {
+		t.Fatalf("refused: %q", got)
+	}
+	if got := DisplayStatus(errors.New("permission denied")); got != "permission denied" {
+		t.Fatalf("other: %q", got)
 	}
 }
 

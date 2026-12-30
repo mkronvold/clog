@@ -2,14 +2,18 @@ package telemetry
 
 import (
 	"context"
+	"log"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/mkronvold/clog/internal/telemetry/pb"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 )
 
 // Snapshot is a downsampled view of the latest telemetry frame.
@@ -17,6 +21,7 @@ import (
 type Snapshot struct {
 	Connected     bool    `json:"connected"`
 	Status        string  `json:"status"`
+	Error         string  `json:"error,omitempty"`
 	GameState     string  `json:"game_state,omitempty"`
 	GameMode      string  `json:"game_mode,omitempty"`
 	Player        string  `json:"player,omitempty"`
@@ -80,27 +85,44 @@ func (c *Client) Stop() {
 }
 
 func (c *Client) loop(ctx context.Context) {
+	for {
+		if ctx.Err() != nil {
+			return
+		}
+		c.runStream(ctx)
+		if ctx.Err() != nil {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(5 * time.Second):
+		}
+	}
+}
+
+func (c *Client) runStream(ctx context.Context) {
 	c.set(Snapshot{Status: "connecting"})
 	conn, err := grpc.NewClient(c.addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
-		c.set(Snapshot{Status: "connect failed: " + err.Error()})
+		c.fail(err)
 		return
 	}
 	defer conn.Close()
 	cli := pb.NewGameTelemetryServiceClient(conn)
 	md := metadata.Pairs("authorization", "Bearer "+c.passphrase)
-	ctx = metadata.NewOutgoingContext(ctx, md)
+	streamCtx := metadata.NewOutgoingContext(ctx, md)
 
 	// ListTriggerableActions is display-only. TriggerGameAction is never invoked.
-	if resp, err := cli.ListTriggerableActions(ctx, &pb.ListTriggerableActionsRequest{}); err == nil {
+	if resp, err := cli.ListTriggerableActions(streamCtx, &pb.ListTriggerableActionsRequest{}); err == nil {
 		c.mu.Lock()
 		c.snap.ActionsListed = len(resp.Actions)
 		c.mu.Unlock()
 	}
 
-	stream, err := cli.TelemetryStream(ctx, &pb.TelemetryStreamRequest{})
+	stream, err := cli.TelemetryStream(streamCtx, &pb.TelemetryStreamRequest{})
 	if err != nil {
-		c.set(Snapshot{Status: "stream failed: " + err.Error()})
+		c.fail(err)
 		return
 	}
 	var last time.Time
@@ -110,7 +132,7 @@ func (c *Client) loop(ctx context.Context) {
 			if ctx.Err() != nil {
 				return
 			}
-			c.set(Snapshot{Status: "disconnected: " + err.Error()})
+			c.fail(err)
 			return
 		}
 		now := time.Now()
@@ -120,6 +142,31 @@ func (c *Client) loop(ctx context.Context) {
 		last = now
 		c.set(fromFrame(frame))
 	}
+}
+
+func (c *Client) fail(err error) {
+	log.Printf("telemetry: %v", err)
+	c.set(Snapshot{Status: DisplayStatus(err), Error: err.Error()})
+}
+
+// DisplayStatus is the short label shown in the GUI. Connection refused and
+// gRPC Unavailable mean the game is not running or telemetry is off.
+func DisplayStatus(err error) string {
+	if err == nil {
+		return "Offline"
+	}
+	msg := err.Error()
+	if st, ok := status.FromError(err); ok && st.Code() == codes.Unavailable {
+		return "Offline"
+	}
+	low := strings.ToLower(msg)
+	if strings.Contains(low, "connection refused") || strings.Contains(low, "actively refused") {
+		return "Offline"
+	}
+	if len(msg) > 80 {
+		msg = msg[:77] + "..."
+	}
+	return msg
 }
 
 func fromFrame(frame *pb.TelemetryStreamResponse) Snapshot {

@@ -1,0 +1,12 @@
+# Changelog
+
+## 0.2.1
+
+- Show **Offline** on the Overview telemetry card when the game telemetry port refuses the connection. The full gRPC error stays in logs and in `clog status --json` as `telemetry.error`.
+- Show the running Citizen Log version in Settings.
+- Align the auto-update checkbox to the right of its label.
+- Add **Update now** after a manual update check finds a newer release. The button installs even when auto-update is off. `clog --update` also works with auto-update off.
+
+## 0.2.0
+
+- Citizen Log fixes and features from the first public rounds: local time, profit views, server FPS, shard names, sortable servers, and in-app updates.

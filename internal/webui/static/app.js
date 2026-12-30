@@ -25,6 +25,11 @@ const api = {
     return send("/api/import?background=1", {});
   },
   async checkUpdate() { return native ? Desktop().CheckUpdate() : get("/api/update/check"); },
+  async applyUpdate() {
+    if (native) return Desktop().ApplyUpdate();
+    return send("/api/update/apply", {});
+  },
+  async version() { return native ? Desktop().AppVersion() : get("/api/version"); },
   async passphrase() { return native ? Desktop().PassphraseStatus() : get("/api/passphrase"); },
   async refreshSizes() { if (native) return Desktop().RefreshSizes(); },
 };
@@ -67,6 +72,7 @@ $("cfg-import").onclick = importLogs;
 $("cfg-browse").onclick = browseGame;
 $("cfg-browse-shader").onclick = browseShader;
 $("cfg-check-update").onclick = checkUpdate;
+$("cfg-update-now").onclick = installUpdate;
 
 if (native) {
   $("btn-pin").onclick = async () => {
@@ -150,6 +156,13 @@ function gb(n) { return (n || 0).toFixed(2) + " GB"; }
 function regionLabel(row) {
   return (row && (row.region_short || row.region || row.region_name)) || "";
 }
+function telemetryLabel(t) {
+  const status = String((t && t.status) || "idle");
+  const err = String((t && t.error) || "");
+  if (status === "Offline" || /unavailable|connection refused|actively refused/i.test(status + " " + err)) return "Offline";
+  if (status.length > 80) return status.slice(0, 77) + "...";
+  return status;
+}
 function fpsLabel(s) {
   if (!s || !s.samples) return "—";
   let out = `FPS ${Number(s.avg || 0).toFixed(1)} avg / ${Number(s.min || 0).toFixed(1)} min`;
@@ -210,7 +223,7 @@ async function renderOverview() {
       <div class="card"><h3>Live process</h3><div class="big">${m.game_running ? (m.process_cpu_percent||0).toFixed(0) + "% CPU" : "—"}</div><div class="muted">${m.game_running ? (m.process_ram_mb||0).toFixed(0) + " MB RAM" : "not running"}</div></div>
       <div class="card"><h3>GPU</h3><div class="big">${m.gpu_percent ? m.gpu_percent.toFixed(0) + "%" : (sys.gpu || "—")}</div><div class="muted">${sys.vram_mb ? sys.vram_mb + " MB VRAM" : ""}</div></div>
       <div class="card"><h3>Server FPS</h3><div class="big">${sf.samples ? Number(sf.avg).toFixed(1) : (t.server_fps ? Number(t.server_fps).toFixed(1) : "—")}</div><div class="muted">${fpsLabel(sf)}${t.fps ? " · client " + t.fps.toFixed(0) : ""}</div></div>
-      <div class="card"><h3>Telemetry</h3><div class="big">${t.status || "idle"}</div><div class="muted">${t.location || t.shard || ""}</div></div>
+      <div class="card"><h3>Telemetry</h3><div class="big telemetry-status">${escapeHTML(telemetryLabel(t))}</div><div class="muted">${escapeHTML(t.location || t.shard || "")}</div></div>
     </div>
     <div class="card" style="margin-top:12px">
       <h3>System</h3>
@@ -653,6 +666,14 @@ async function openSettings() {
   $("browse-panel").classList.add("hidden");
   $("find-results").innerHTML = "";
   $("cfg-msg").textContent = "";
+  $("cfg-update-now").classList.add("hidden");
+  try {
+    const v = await api.version();
+    const ver = (v && (v.version || v.Version)) || "dev";
+    $("cfg-version").textContent = ver === "dev" ? "Citizen Log dev" : ("Citizen Log " + versionLabel(ver));
+  } catch (_) {
+    $("cfg-version").textContent = "";
+  }
   const cfg = await api.config();
   $("cfg-game").value = cfg.game_dir || "";
   $("cfg-shader").value = cfg.shader_cache_dir || "";
@@ -689,14 +710,33 @@ async function saveSettings() {
 
 async function checkUpdate() {
   $("cfg-update-msg").textContent = "Checking…";
+  $("cfg-update-now").classList.add("hidden");
   try {
     const r = await api.checkUpdate();
     $("cfg-update-msg").textContent = updateCheckLabel(r);
+    const available = r && (r.available || r.Available);
+    if (available) {
+      const latest = versionLabel(r.latest || r.Latest);
+      $("cfg-update-now").textContent = "Update now (" + latest + ")";
+      $("cfg-update-now").classList.remove("hidden");
+    }
   } catch (err) {
     const msg = String(err.message || err);
     $("cfg-update-msg").textContent = /HTTP 404|no releases published yet/i.test(msg)
       ? "No releases published yet"
       : msg;
+  }
+}
+
+async function installUpdate() {
+  $("cfg-update-now").disabled = true;
+  $("cfg-update-msg").textContent = "Downloading and verifying…";
+  try {
+    await api.applyUpdate();
+    $("cfg-update-msg").textContent = "Update installed. Restarting…";
+  } catch (err) {
+    $("cfg-update-msg").textContent = err.message || String(err);
+    $("cfg-update-now").disabled = false;
   }
 }
 
