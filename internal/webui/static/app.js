@@ -339,6 +339,33 @@ const CARD_PILL_ROW = 24;
 const CARD_PILL_AFTER = 22;
 const CARD_PILL_PAD_X = 8;
 
+function cardPNGMetrics(card) {
+  const pad = 20;
+  const width = 920;
+  const rowH = 26;
+  const commodities = card.commodities || [];
+  const measure = document.createElement("canvas").getContext("2d");
+  measure.font = CARD_PILL_FONT;
+  const pillStartY = pad + 8 + 22 + 20;
+  const pillLayout = layoutLocationPills(
+    card.locations,
+    (loc) => measure.measureText(loc).width,
+    pad,
+    width,
+    pillStartY,
+  );
+  const height = pad + 28 + 22 + 22 + pillLayout.extra + 18 + 28 + (commodities.length + 1) * rowH + 36 + pad;
+  const last = pillLayout.pills[pillLayout.pills.length - 1];
+  const lastPillBottom = last ? last.y - 14 + 20 : pillStartY;
+  const tableTop = (pillLayout.pills.length ? pillLayout.endY : pillStartY) + 24 + 8 + 18;
+  const tableHeight = 8 + 18 + (commodities.length + 1) * rowH;
+  const totalY = tableTop + commodities.length * rowH;
+  return {
+    pad, width, rowH, commodities, pillLayout, height,
+    lastPillBottom, tableTop, tableHeight, totalY,
+  };
+}
+
 function layoutLocationPills(locations, measureTextWidth, pad, width, startY) {
   const locs = uniqueLocs(locations);
   const pills = [];
@@ -776,21 +803,15 @@ function toast(msg, extra) {
 
 async function renderCardPNG(card) {
   const scale = 2;
-  const pad = 20;
-  const width = 920;
-  const rowH = 26;
-  const commodities = card.commodities || [];
-  const measure = document.createElement("canvas").getContext("2d");
-  measure.font = CARD_PILL_FONT;
-  const pillStartY = pad + 8 + 22 + 20;
-  const pillLayout = layoutLocationPills(
-    card.locations,
-    (loc) => measure.measureText(loc).width,
-    pad,
-    width,
-    pillStartY,
-  );
-  const height = pad + 28 + 22 + 22 + pillLayout.extra + 18 + 28 + (commodities.length + 1) * rowH + 36 + pad;
+  const metrics = cardPNGMetrics(card);
+  const pad = metrics.pad;
+  const width = metrics.width;
+  const rowH = metrics.rowH;
+  const commodities = metrics.commodities;
+  const pillLayout = metrics.pillLayout;
+  const height = metrics.height;
+  renderCardPNG.sizeLayout = pillLayout;
+  renderCardPNG.metrics = metrics;
   const canvas = document.createElement("canvas");
   canvas.width = width * scale;
   canvas.height = height * scale;
@@ -813,6 +834,7 @@ async function renderCardPNG(card) {
   ctx.font = "13px Segoe UI, sans-serif";
   ctx.fillText(card.range, pad, y);
   y += 20;
+  const drawnPills = [];
   if (pillLayout.pills.length) {
     ctx.font = CARD_PILL_FONT;
     for (const pill of pillLayout.pills) {
@@ -823,9 +845,11 @@ async function renderCardPNG(card) {
       ctx.stroke();
       ctx.fillStyle = "#e6edf5";
       ctx.fillText(pill.text, pill.x + CARD_PILL_PAD_X, pill.y);
+      drawnPills.push({ text: pill.text, x: pill.x, y: pill.y, w: pill.w });
     }
     y = pillLayout.endY;
   }
+  renderCardPNG.drawLayout = { pills: drawnPills, rows: pillLayout.rows, endY: pillLayout.pills.length ? y : pillLayout.endY, extra: pillLayout.extra };
   ctx.fillStyle = "#e6edf5";
   const summary = `duration ${fmtDur(card.duration_sec)}   cost ${card.cost}   sales ${card.sale}   profit ${card.profit}   margin ${((card.margin || 0) * 100).toFixed(1)}%   ${Math.round(card.auec_per_hour || 0)} aUEC/h`;
   ctx.fillText(summary, pad, y);

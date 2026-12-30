@@ -2,6 +2,8 @@ package webui
 
 import (
 	"bytes"
+	"encoding/base64"
+	"encoding/json"
 	"image"
 	"image/png"
 	"io"
@@ -14,6 +16,18 @@ import (
 	"testing"
 	"time"
 )
+
+type cardPNGReport struct {
+	PNG            string          `json:"png"`
+	Height         float64         `json:"height"`
+	Scale          float64         `json:"scale"`
+	LastPillBottom float64         `json:"lastPillBottom"`
+	TableHeight    float64         `json:"tableHeight"`
+	TotalY         float64         `json:"totalY"`
+	RowH           float64         `json:"rowH"`
+	SizeLayout     json.RawMessage `json:"sizeLayout"`
+	DrawLayout     json.RawMessage `json:"drawLayout"`
+}
 
 func TestCardPNGKeepsTotalRowWithNineLongLocations(t *testing.T) {
 	chrome := findChrome()
@@ -71,7 +85,6 @@ func TestCardPNGKeepsTotalRowWithNineLongLocations(t *testing.T) {
 		"--no-sandbox",
 		"--disable-dev-shm-usage",
 		"--user-data-dir="+profile,
-		"--virtual-time-budget=8000",
 		srv.URL+"/",
 	)
 	cmd.Env = append(os.Environ(), "HOME="+profile)
@@ -85,18 +98,40 @@ func TestCardPNGKeepsTotalRowWithNineLongLocations(t *testing.T) {
 		_ = cmd.Wait()
 	}()
 
-	var pngBytes []byte
+	var body []byte
 	select {
-	case pngBytes = <-got:
+	case body = <-got:
 	case msg := <-fail:
 		t.Fatalf("card PNG render failed: %s", msg)
 	case <-time.After(20 * time.Second):
 		t.Fatalf("timed out waiting for card PNG\n%s", stderr.String())
 	}
 
+	var report cardPNGReport
+	if err := json.Unmarshal(body, &report); err != nil {
+		t.Fatalf("decode report: %v", err)
+	}
+	if !bytes.Equal(bytes.TrimSpace(report.SizeLayout), bytes.TrimSpace(report.DrawLayout)) {
+		t.Fatalf("sizing layout %s != drawing layout %s", report.SizeLayout, report.DrawLayout)
+	}
+
+	pngBytes, err := base64.StdEncoding.DecodeString(report.PNG)
+	if err != nil {
+		t.Fatalf("decode png base64: %v", err)
+	}
 	img, err := png.Decode(bytes.NewReader(pngBytes))
 	if err != nil {
 		t.Fatalf("decode png: %v", err)
+	}
+	if report.Scale <= 0 {
+		t.Fatal("missing canvas scale")
+	}
+	canvasH := float64(img.Bounds().Dy()) / report.Scale
+	if canvasH < report.LastPillBottom+report.TableHeight {
+		t.Fatalf("canvas height %.0f is shorter than last pill bottom %.0f plus table height %.0f", canvasH, report.LastPillBottom, report.TableHeight)
+	}
+	if report.TotalY+report.RowH > canvasH {
+		t.Fatalf("Total row y %.0f + row height %.0f exceeds canvas height %.0f", report.TotalY, report.RowH, canvasH)
 	}
 	if !pngHasTotalRow(img) {
 		t.Fatalf("copied PNG %dx%d is missing the Total row", img.Bounds().Dx(), img.Bounds().Dy())
@@ -130,17 +165,18 @@ const cardPNGTestScript = `<script>
 window.addEventListener("load", () => {
   setTimeout(async () => {
     try {
-      const locations = [];
-      for (let i = 1; i <= 9; i++) {
-        locations.push("Very Long Visited Location Name For Card Export Row " + String(i).padStart(2, "0") + " Extra Padding Text");
-      }
       const measure = document.createElement("canvas").getContext("2d");
       measure.font = CARD_PILL_FONT;
-      const layout = layoutLocationPills(locations, (loc) => measure.measureText(loc).width, 20, 920, 0);
-      if (layout.rows !== 9) {
-        throw new Error("expected 9 pill rows, got " + layout.rows);
+      const half = (920 - 40) / 2;
+      const locations = [];
+      for (let i = 1; i <= 9; i++) {
+        let name = "Visited location " + i;
+        while (Math.ceil(measure.measureText(name).width) + CARD_PILL_PAD_X * 2 <= half) {
+          name += " wrap";
+        }
+        locations.push(name);
       }
-      const blob = await renderCardPNG({
+      const card = {
         title: "2026-12-30 · session",
         range: "2026-12-30 04:30:05 → 2026-12-30 06:31:23",
         locations,
@@ -157,8 +193,30 @@ window.addEventListener("load", () => {
           buy_scu: 1, cost: 100, sell_scu: 1, sale: 200, profit: 100,
           margin: 0.5, profit_per_scu: 100, auec_per_hour: 100,
         }],
+      };
+      const blob = await renderCardPNG(card);
+      const metrics = renderCardPNG.metrics;
+      const sizePills = (renderCardPNG.sizeLayout && renderCardPNG.sizeLayout.pills) || [];
+      const drawPills = (renderCardPNG.drawLayout && renderCardPNG.drawLayout.pills) || [];
+      const buf = await blob.arrayBuffer();
+      const bytes = new Uint8Array(buf);
+      let binary = "";
+      for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+      await fetch("/__png", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          png: btoa(binary),
+          height: metrics.height,
+          scale: 2,
+          lastPillBottom: metrics.lastPillBottom,
+          tableHeight: metrics.tableHeight,
+          totalY: metrics.totalY,
+          rowH: metrics.rowH,
+          sizeLayout: sizePills,
+          drawLayout: drawPills,
+        }),
       });
-      await fetch("/__png", { method: "POST", body: blob });
     } catch (err) {
       await fetch("/__fail", { method: "POST", body: String(err && err.stack || err) });
     }
