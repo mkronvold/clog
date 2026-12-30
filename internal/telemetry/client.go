@@ -24,8 +24,12 @@ type Snapshot struct {
 	Location      string  `json:"location,omitempty"`
 	FPS           float64 `json:"fps,omitempty"` // client FPS from game.debug.fps
 	ServerFPS     float64 `json:"server_fps,omitempty"`
+	ServerFrameMS float64 `json:"server_frame_ms,omitempty"` // longest server frame, ms
+	ServerHitch   uint32  `json:"server_hitch,omitempty"`
+	HasServer     bool    `json:"has_server,omitempty"`
 	FrameTimeMS   float64 `json:"frame_time_ms,omitempty"`
 	Shard         string  `json:"shard,omitempty"`
+	ShardName     string  `json:"shard_name,omitempty"`
 	Speed         float64 `json:"speed,omitempty"`
 	Altitude      float64 `json:"altitude,omitempty"`
 	UpdatedAt     string  `json:"updated_at,omitempty"`
@@ -127,8 +131,12 @@ func fromFrame(frame *pb.TelemetryStreamResponse) Snapshot {
 			s.FPS = float64(d.GetFps()) // client FPS
 			s.FrameTimeMS = float64(d.GetFrameTimeMs())
 			s.Shard = d.GetShardId()
+			s.ShardName = d.GetShardName()
 			if srv := d.GetServer(); srv != nil {
 				s.ServerFPS = float64(srv.GetFps())
+				s.ServerFrameMS = float64(srv.GetMaxFrameTimeMs())
+				s.ServerHitch = srv.GetHitchCount()
+				s.HasServer = true
 			}
 		}
 	}

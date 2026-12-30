@@ -217,6 +217,54 @@ func TestServerFPSAveragingFromLog(t *testing.T) {
 	}
 }
 
+func TestServerFPSBeforeJoinAttachesToShard(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "Game.log")
+	log := `<2026-12-29T16:11:40.000Z> [Trace] @session:      '00000000-0000-4000-8000-000000000077'
+<2026-12-29T16:11:59.933Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=60.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-29T16:12:20.294Z> [Notice] <Population Manager Stats> NPCs 0/1000 (atCap=0) players=1 fps=48.0/20 pressure=0.00 requests=0 deniedCap=0 deniedFPS=0 despawns=0 despawnDenied=0 despawnSubsumption=0 destroys=0 despawnqueue=0 v2=1 [Team_CoreAI][AI][Telemetry]
+<2026-12-29T16:14:37.104Z> [Notice] <Join PU> address[203.0.113.5] port[64327] shard[pub_use1b_13459838_160] locationId[-281470681677823] [Team_GameServices][GIM][Matchmaking]
+<2026-12-29T16:20:00.000Z> [Notice] <SystemQuit> CSystem::Quit invoked with - cause=30016, reason=Quit via console command, exitCode=0, thread id=1, main thread id=1 [Team_Unknown][System]
+`
+	if err := os.WriteFile(path, []byte(log), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sess, err := ParseFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sess.Shards) != 1 {
+		t.Fatalf("shards %d", len(sess.Shards))
+	}
+	sh := sess.Shards[0]
+	if sh.ServerFPS.Samples != 2 {
+		t.Fatalf("pre-join samples not attached: %+v", sh.ServerFPS)
+	}
+	if sh.ServerFPS.Source != "log" {
+		t.Fatalf("source %s", sh.ServerFPS.Source)
+	}
+	if sh.ServerFPS.Min != 48 {
+		t.Fatalf("min %v", sh.ServerFPS.Min)
+	}
+}
+
+func TestBackupLogShardFPS(t *testing.T) {
+	path := filepath.Join("..", "..", "testdata", "logs", "backup_build13486822_2026-12-29_101126_9c4e.log")
+	sess, err := ParseFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sess.Shards) == 0 {
+		t.Fatal("expected shard join")
+	}
+	if sess.Shards[0].ServerFPS.Samples == 0 {
+		t.Fatalf("historical shard missing log FPS: %+v", sess.Shards[0])
+	}
+	if sess.Shards[0].ServerFPS.Source != "log" {
+		t.Fatalf("source %s", sess.Shards[0].ServerFPS.Source)
+	}
+}
+
 func TestDeactivateMissionStatus(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "Game.log")

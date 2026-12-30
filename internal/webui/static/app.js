@@ -7,6 +7,10 @@ const api = {
   async trades() { return native ? Desktop().GetTrades("") : get("/api/trades"); },
   async missions() { return native ? Desktop().GetMissions("") : get("/api/missions"); },
   async servers() { return native ? Desktop().GetServers() : get("/api/servers"); },
+  async saveServersSort(sort, desc) {
+    if (native) return Desktop().SaveServersSort(sort, desc);
+    return send("/api/servers/sort", { sort, desc });
+  },
   async config() { return native ? Desktop().GetConfig() : get("/api/config"); },
   async saveConfig(cfg) {
     if (native) return Desktop().SaveConfig(cfg);
@@ -41,6 +45,9 @@ async function send(url, body) {
 const $ = (id) => document.getElementById(id);
 let view = "overview";
 let profitView = localStorage.getItem("clog.profitView") || "session";
+if (profitView === "session-hour") profitView = "session";
+if (profitView === "trade-hour") profitView = "trade";
+let tradeCards = [];
 
 document.querySelectorAll(".nav").forEach((btn) => {
   btn.addEventListener("click", () => {
@@ -70,15 +77,45 @@ if (native) {
   $("btn-max").onclick = async () => {
     const max = await Desktop().ToggleMaximise();
     $("btn-max").textContent = max ? "❐" : "☐";
+    document.body.classList.toggle("maximised", max);
   };
   $("btn-close").onclick = () => Desktop().CloseWindow();
   $("titlebar").addEventListener("dblclick", async (e) => {
     if (e.target.closest(".win-controls")) return;
     const max = await Desktop().ToggleMaximise();
     $("btn-max").textContent = max ? "❐" : "☐";
+    document.body.classList.toggle("maximised", max);
   });
   Desktop().IsPinned().then((p) => $("btn-pin").classList.toggle("pinned", p));
-  Desktop().IsMaximised().then((m) => { $("btn-max").textContent = m ? "❐" : "☐"; });
+  Desktop().IsMaximised().then((m) => {
+    $("btn-max").textContent = m ? "❐" : "☐";
+    document.body.classList.toggle("maximised", m);
+  });
+  enableWindowResize();
+}
+
+function enableWindowResize() {
+  if (window.wails && window.wails.flags) {
+    window.wails.flags.borderThickness = 8;
+  }
+  document.querySelectorAll(".win-resize").forEach((el) => {
+    el.addEventListener("mousedown", (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const edge = el.dataset.edge;
+      if (edge && typeof window.WailsInvoke === "function") {
+        window.WailsInvoke("resize:" + edge);
+      }
+    });
+  });
+  const syncMax = async () => {
+    if (!native) return;
+    const max = await Desktop().IsMaximised();
+    document.body.classList.toggle("maximised", max);
+    $("btn-max").textContent = max ? "❐" : "☐";
+  };
+  window.addEventListener("resize", () => { syncMax(); });
 }
 
 function fmtDur(sec) {
@@ -110,9 +147,20 @@ function localStamp(iso) {
 }
 function auec(n) { return (n || 0).toLocaleString() + " aUEC"; }
 function gb(n) { return (n || 0).toFixed(2) + " GB"; }
+function regionLabel(row) {
+  return (row && (row.region_short || row.region || row.region_name)) || "";
+}
 function fpsLabel(s) {
   if (!s || !s.samples) return "—";
-  return `${Number(s.avg || 0).toFixed(1)} avg · min ${Number(s.min || 0).toFixed(1)} · ${s.samples} samples · ${s.source || "?"}`;
+  let out = `FPS ${Number(s.avg || 0).toFixed(1)} avg / ${Number(s.min || 0).toFixed(1)} min`;
+  if (s.frame_samples) {
+    out += `, worst ${Math.round(s.worst_frame_ms || 0)} ms, ${s.overruns || 0} overruns`;
+  }
+  return out;
+}
+function shardNameLabel(row) {
+  if (row && row.shard_name) return row.shard_name;
+  return "no api";
 }
 
 async function refresh() {
@@ -122,9 +170,21 @@ async function refresh() {
     if (view === "trades") await renderTrades();
     if (view === "missions") await renderMissions();
     if (view === "servers") await renderServers();
+    wrapTables($("view-" + view));
   } catch (err) {
     $("view-" + view).innerHTML = `<p class="hint">${err.message || err}</p>`;
   }
+}
+
+function wrapTables(root) {
+  if (!root) return;
+  root.querySelectorAll("table").forEach((table) => {
+    if (table.parentElement && table.parentElement.classList.contains("table-wrap")) return;
+    const wrap = document.createElement("div");
+    wrap.className = "table-wrap";
+    table.parentNode.insertBefore(wrap, table);
+    wrap.appendChild(table);
+  });
 }
 
 async function renderOverview() {
@@ -188,7 +248,7 @@ function sessionHTML(s) {
   const shards = (s.shards || []).map((sh) => {
     const again = sh.again ? `<span class="tag">again</span>` : "";
     const fps = sh.server_fps && sh.server_fps.samples ? ` · server FPS ${Number(sh.server_fps.avg).toFixed(1)} (${sh.server_fps.source})` : "";
-    return `<div class="nested">${localTime(sh.joined_at)} · ${sh.shard} · ${sh.region_name || sh.region} · ${fmtDur(sh.duration_sec)} ${again}${fps}</div>`;
+    return `<div class="nested">${localTime(sh.joined_at)} · ${sh.shard} · ${escapeHTML(shardNameLabel(sh))} · ${escapeHTML(regionLabel(sh))} · ${fmtDur(sh.duration_sec)} ${again}${fps}</div>`;
   }).join("");
   const discs = (s.disconnects || []).map((d) => `<div class="nested">${localTime(d.at)} · ${d.message}</div>`).join("");
   const missions = (s.missions || []).map((m) => `<div class="nested">${m.status} · ${escapeHTML(m.title)} ${m.reward_auec ? "· " + auec(m.reward_auec) : ""}</div>`).join("");
@@ -212,11 +272,28 @@ function sessionHTML(s) {
 function profitToggle() {
   const opts = [
     ["session", "By session"],
-    ["session-hour", "By session / hour"],
     ["trade", "By trade"],
-    ["trade-hour", "By trade / hour"],
   ];
   return `<div class="seg">${opts.map(([id, label]) => `<button data-by="${id}" class="${profitView === id ? "active" : ""}">${label}</button>`).join("")}</div>`;
+}
+
+const iconCSV = `<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2" width="10" height="12" rx="1.5" fill="none" stroke="currentColor"/><path d="M5 6h6M5 8.5h6M5 11h4" stroke="currentColor" fill="none"/></svg>`;
+const iconIMG = `<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="1.5" fill="none" stroke="currentColor"/><circle cx="6" cy="7" r="1.2" fill="currentColor"/><path d="M3.5 11.5 7 8.5l2 1.7 2.2-2.4 1.3 1.5" fill="none" stroke="currentColor"/></svg>`;
+
+function cardActions(idx) {
+  return `<div class="card-actions">
+    <button class="icon-btn" data-copy="csv" data-idx="${idx}" title="Copy CSV" aria-label="Copy CSV">${iconCSV}</button>
+    <button class="icon-btn" data-copy="image" data-idx="${idx}" title="Copy image" aria-label="Copy image">${iconIMG}</button>
+  </div>`;
+}
+
+function locLabel(list) {
+  const locs = (list || []).filter(Boolean);
+  return locs.length ? locs.join(" · ") : "";
+}
+
+function rateLabel(n) {
+  return Math.round(n || 0).toLocaleString() + " aUEC/h";
 }
 
 async function renderTrades() {
@@ -224,19 +301,59 @@ async function renderTrades() {
   const rows = data.trades || [];
   const sessions = data.pnl_by_session || [];
   const runs = data.pnl_runs || [];
+  tradeCards = [];
   let body = "";
-  if (profitView === "session" || profitView === "session-hour") {
-    body = sessions.map((g) => `<div class="card" style="margin-bottom:12px">
-      <h3>${g.day} · ${escapeHTML(g.session_id || "")} · profit <span class="${g.profit>=0?"profit":"loss"}">${auec(g.profit)}</span> · ${fmtDur(g.duration_sec)}${profitView === "session-hour" ? " · " + Math.round(g.auec_per_hour||0) + " aUEC/h" : ""}</h3>
-      <div class="muted">cost ${g.cost} · sale ${g.sale} · margin ${((g.margin||0)*100).toFixed(1)}%</div>
-      ${commodityTable(g.commodities)}
-    </div>`).join("");
+  if (profitView !== "trade") {
+    body = sessions.map((g) => {
+      const idx = tradeCards.length;
+      tradeCards.push({
+        kind: "session",
+        title: `${g.day} · ${g.session_id || "session"}`,
+        range: `${localStamp(g.started_at)} → ${localStamp(g.ended_at)}`,
+        started_at: g.started_at || "",
+        ended_at: g.ended_at || "",
+        locations: g.locations || [],
+        duration_sec: g.duration_sec,
+        cost: g.cost, sale: g.sale, profit: g.profit, margin: g.margin,
+        buy_scu: g.buy_scu, sell_scu: g.sell_scu,
+        auec_per_hour: g.auec_per_hour,
+        commodities: g.commodities || [],
+      });
+      return `<div class="card trade-card" style="margin-bottom:12px">
+        <div class="card-head">
+          <h3>${g.day} · ${escapeHTML(g.session_id || "")} · profit <span class="${g.profit>=0?"profit":"loss"}">${auec(g.profit)}</span></h3>
+          ${cardActions(idx)}
+        </div>
+        <div class="muted summary-line">${escapeHTML(localStamp(g.started_at))} → ${escapeHTML(localStamp(g.ended_at))}${locLabel(g.locations) ? " · " + escapeHTML(locLabel(g.locations)) : ""}</div>
+        <div class="muted summary-line">duration ${fmtDur(g.duration_sec)} · cost ${g.cost} · sale ${g.sale} · margin ${((g.margin||0)*100).toFixed(1)}% · ${rateLabel(g.auec_per_hour)}</div>
+        ${commodityTable(g.commodities, g)}
+      </div>`;
+    }).join("");
   } else {
-    body = runs.map((g) => `<div class="card" style="margin-bottom:12px">
-      <h3>${localStamp(g.started_at)} → ${localStamp(g.ended_at)} · profit <span class="${g.profit>=0?"profit":"loss"}">${auec(g.profit)}</span> · ${fmtDur(g.duration_sec)}${profitView === "trade-hour" ? " · " + Math.round(g.auec_per_hour||0) + " aUEC/h" : ""}</h3>
-      <div class="muted">cost ${g.cost} · sale ${g.sale} · margin ${((g.margin||0)*100).toFixed(1)}%</div>
-      ${commodityTable(g.commodities)}
-    </div>`).join("");
+    body = runs.map((g) => {
+      const idx = tradeCards.length;
+      tradeCards.push({
+        kind: "trade",
+        title: "Trade run",
+        range: `${localStamp(g.started_at)} → ${localStamp(g.ended_at)}`,
+        started_at: g.started_at || "",
+        ended_at: g.ended_at || "",
+        locations: g.locations || [],
+        duration_sec: g.duration_sec,
+        cost: g.cost, sale: g.sale, profit: g.profit, margin: g.margin,
+        buy_scu: g.buy_scu, sell_scu: g.sell_scu,
+        auec_per_hour: g.auec_per_hour,
+        commodities: g.commodities || [],
+      });
+      return `<div class="card trade-card" style="margin-bottom:12px">
+        <div class="card-head">
+          <h3>${localStamp(g.started_at)} → ${localStamp(g.ended_at)} · profit <span class="${g.profit>=0?"profit":"loss"}">${auec(g.profit)}</span></h3>
+          ${cardActions(idx)}
+        </div>
+        <div class="muted summary-line">${locLabel(g.locations) ? escapeHTML(locLabel(g.locations)) + " · " : ""}span ${fmtDur(g.duration_sec)} · cost ${g.cost} · sale ${g.sale} · margin ${((g.margin||0)*100).toFixed(1)}% · ${rateLabel(g.auec_per_hour)}</div>
+        ${commodityTable(g.commodities, g)}
+      </div>`;
+    }).join("");
   }
   $("view-trades").innerHTML = `
     ${profitToggle()}
@@ -252,15 +369,226 @@ async function renderTrades() {
       renderTrades();
     };
   });
+  $("view-trades").querySelectorAll("[data-copy]").forEach((b) => {
+    b.onclick = () => copyCard(Number(b.dataset.idx), b.dataset.copy);
+  });
 }
 
-function commodityTable(list) {
-  return `<table><thead><tr><th>Commodity</th><th class="num">Buy SCU</th><th class="num">Cost</th><th class="num">Sell SCU</th><th class="num">Sale</th><th class="num">Profit</th><th class="num">Margin</th><th class="num">/SCU</th></tr></thead>
-      <tbody>${(list||[]).map((c) => `<tr>
+function commodityTable(list, totals) {
+  const rows = (list || []).map((c) => `<tr>
         <td>${escapeHTML(c.commodity)}</td><td class="num">${c.buy_scu}</td><td class="num">${c.cost}</td>
         <td class="num">${c.sell_scu}</td><td class="num">${c.sale}</td><td class="num">${c.profit}</td>
         <td class="num">${((c.margin||0)*100).toFixed(1)}%</td><td class="num">${Math.round(c.profit_per_scu||0)}</td>
-      </tr>`).join("")}</tbody></table>`;
+        <td class="num">${Math.round(c.auec_per_hour||0)}</td>
+      </tr>`).join("");
+  const tot = totals ? `<tr>
+        <td>Total</td><td class="num">${totals.buy_scu || 0}</td><td class="num">${totals.cost || 0}</td>
+        <td class="num">${totals.sell_scu || 0}</td><td class="num">${totals.sale || 0}</td><td class="num">${totals.profit || 0}</td>
+        <td class="num">${((totals.margin||0)*100).toFixed(1)}%</td><td></td>
+        <td class="num">${Math.round(totals.auec_per_hour||0)}</td>
+      </tr>` : "";
+  return `<table><thead><tr><th>Commodity</th><th class="num">Buy SCU</th><th class="num">Cost</th><th class="num">Sell SCU</th><th class="num">Sale</th><th class="num">Profit</th><th class="num">Margin</th><th class="num">/SCU</th><th class="num">aUEC/h</th></tr></thead>
+      <tbody>${rows}${tot}</tbody></table>`;
+}
+
+function csvEscape(v) {
+  const s = String(v ?? "");
+  if (/[",\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
+  return s;
+}
+
+function cardCSV(card) {
+  const header = ["started_at", "ended_at", "commodity", "buy_scu", "cost", "sell_scu", "sale", "profit", "margin", "profit_per_scu", "auec_per_hour"];
+  const lines = [header.join(",")];
+  for (const c of card.commodities || []) {
+    lines.push([
+      card.started_at, card.ended_at, c.commodity, c.buy_scu, c.cost, c.sell_scu, c.sale, c.profit, c.margin, c.profit_per_scu, c.auec_per_hour,
+    ].map(csvEscape).join(","));
+  }
+  lines.push([
+    card.started_at, card.ended_at, "total", card.buy_scu || 0, card.cost || 0, card.sell_scu || 0, card.sale || 0, card.profit || 0, card.margin || 0, "", card.auec_per_hour || 0,
+  ].map(csvEscape).join(","));
+  return lines.join("\n") + "\n";
+}
+
+async function copyCard(idx, kind) {
+  const card = tradeCards[idx];
+  if (!card) return;
+  try {
+    if (kind === "csv") {
+      await copyText(cardCSV(card));
+      toast("Copied");
+      return;
+    }
+    const blob = await renderCardPNG(card);
+    await copyImage(blob, card);
+  } catch (err) {
+    toast(err.message || String(err));
+  }
+}
+
+async function copyText(text) {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+      return;
+    }
+  } catch (_) {}
+  if (native) {
+    await Desktop().CopyText(text);
+    return;
+  }
+  throw new Error("Clipboard unavailable");
+}
+
+async function copyImage(blob, card) {
+  try {
+    if (navigator.clipboard && window.ClipboardItem) {
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+      toast("Copied");
+      return;
+    }
+  } catch (_) {}
+  if (native) {
+    try {
+      await Desktop().CopyImagePNG(await blobToB64(blob));
+      toast("Copied");
+      return;
+    } catch (_) {}
+  }
+  toast("Clipboard unavailable", {
+    label: "Save PNG",
+    action: () => savePNG(blob, card),
+  });
+}
+
+async function savePNG(blob, card) {
+  const name = (card.kind === "trade" ? "trade-run" : "session") + ".png";
+  if (native) {
+    await Desktop().SavePNG(await blobToB64(blob), name);
+    toast("Saved");
+    return;
+  }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+function blobToB64(blob) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result || ""));
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(blob);
+  });
+}
+
+function toast(msg, extra) {
+  const el = $("toast");
+  el.innerHTML = "";
+  const span = document.createElement("span");
+  span.textContent = msg;
+  el.appendChild(span);
+  if (extra && extra.label) {
+    const btn = document.createElement("button");
+    btn.textContent = extra.label;
+    btn.onclick = () => { el.classList.add("hidden"); extra.action(); };
+    el.appendChild(btn);
+  }
+  el.classList.remove("hidden");
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => el.classList.add("hidden"), extra ? 6000 : 1600);
+}
+
+async function renderCardPNG(card) {
+  const scale = 2;
+  const pad = 20;
+  const width = 920;
+  const rowH = 26;
+  const commodities = card.commodities || [];
+  const height = pad + 28 + 22 + 22 + 18 + 28 + (commodities.length + 1) * rowH + 36 + pad;
+  const canvas = document.createElement("canvas");
+  canvas.width = width * scale;
+  canvas.height = height * scale;
+  const ctx = canvas.getContext("2d");
+  ctx.scale(scale, scale);
+  ctx.fillStyle = "#0e1014";
+  ctx.fillRect(0, 0, width, height);
+  ctx.fillStyle = "#161a21";
+  roundRect(ctx, 8, 8, width - 16, height - 16, 10);
+  ctx.fill();
+  ctx.strokeStyle = "#2a3340";
+  ctx.stroke();
+
+  let y = pad + 8;
+  ctx.fillStyle = "#e6edf5";
+  ctx.font = "600 16px Segoe UI, sans-serif";
+  ctx.fillText(card.title, pad, y);
+  y += 22;
+  ctx.fillStyle = "#8b98a8";
+  ctx.font = "13px Segoe UI, sans-serif";
+  ctx.fillText(card.range, pad, y);
+  y += 20;
+  const locs = locLabel(card.locations);
+  if (locs) {
+    ctx.fillText(locs, pad, y);
+    y += 20;
+  }
+  ctx.fillStyle = "#e6edf5";
+  const summary = `duration ${fmtDur(card.duration_sec)}   cost ${card.cost}   sales ${card.sale}   profit ${card.profit}   margin ${((card.margin || 0) * 100).toFixed(1)}%   ${Math.round(card.auec_per_hour || 0)} aUEC/h`;
+  ctx.fillText(summary, pad, y);
+  y += 24;
+
+  const cols = [
+    ["Commodity", 0], ["Buy SCU", 150], ["Cost", 230], ["Sell SCU", 320],
+    ["Sale", 410], ["Profit", 500], ["Margin", 590], ["/SCU", 670], ["aUEC/h", 760],
+  ];
+  ctx.fillStyle = "#8b98a8";
+  ctx.font = "600 11px Segoe UI, sans-serif";
+  cols.forEach(([label, x]) => ctx.fillText(label.toUpperCase(), pad + x, y));
+  y += 8;
+  ctx.strokeStyle = "#2a3340";
+  ctx.beginPath();
+  ctx.moveTo(pad, y);
+  ctx.lineTo(width - pad, y);
+  ctx.stroke();
+  y += 18;
+  ctx.font = "13px Segoe UI, sans-serif";
+  const drawRow = (vals, color) => {
+    ctx.fillStyle = color;
+    vals.forEach((v, i) => ctx.fillText(String(v), pad + cols[i][1], y));
+    y += rowH;
+  };
+  for (const c of commodities) {
+    drawRow([
+      c.commodity, c.buy_scu, c.cost, c.sell_scu, c.sale, c.profit,
+      ((c.margin || 0) * 100).toFixed(1) + "%", Math.round(c.profit_per_scu || 0), Math.round(c.auec_per_hour || 0),
+    ], "#e6edf5");
+  }
+  drawRow([
+    "Total", card.buy_scu || 0, card.cost || 0, card.sell_scu || 0, card.sale || 0, card.profit || 0,
+    ((card.margin || 0) * 100).toFixed(1) + "%", "", Math.round(card.auec_per_hour || 0),
+  ], "#7ad0a8");
+
+  ctx.fillStyle = "#8b98a8";
+  ctx.font = "12px Segoe UI, sans-serif";
+  ctx.fillText("Citizen Log", pad, height - 18);
+
+  return await new Promise((resolve, reject) => {
+    canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error("PNG render failed")), "image/png");
+  });
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
 }
 
 async function renderMissions() {
@@ -271,19 +599,53 @@ async function renderMissions() {
   </table></div>`;
 }
 
+const shardCols = [
+  ["shard", "Shard"],
+  ["name", "Name"],
+  ["region", "Region"],
+  ["joins", "Joins"],
+  ["time", "Time"],
+  ["last", "Last joined"],
+  ["fps", "Avg server FPS"],
+  ["frame", "Worst ms"],
+  ["overruns", "Overruns"],
+  ["source", "Source"],
+];
+
+function sortArrow(col, active, desc) {
+  if (col !== active) return "";
+  return desc ? " ▼" : " ▲";
+}
+
 async function renderServers() {
   const data = await api.servers();
   const servers = data.servers || [];
   const regions = data.regions || [];
+  const active = data.sort || "joins";
+  const desc = data.sort ? !!data.desc : true;
+  const head = shardCols.map(([id, label]) => `<th class="sortable" data-sort="${id}">${label}${sortArrow(id, active, desc)}</th>`).join("");
   $("view-servers").innerHTML = `
     <div class="card" style="margin-bottom:12px"><h3>Regions</h3>
       <table><thead><tr><th>Region</th><th class="num">Joins</th><th>Time</th><th>Avg server FPS</th><th>Source</th></tr></thead>
-      <tbody>${regions.map((r) => `<tr><td>${r.region_name || r.region}</td><td class="num">${r.joins}</td><td>${fmtDur(r.total_sec)}</td><td>${fpsLabel(r.server_fps)}</td><td>${(r.server_fps||{}).source || ""}</td></tr>`).join("")}</tbody></table>
+      <tbody>${regions.map((r) => `<tr><td>${escapeHTML(regionLabel(r))}</td><td class="num">${r.joins}</td><td>${fmtDur(r.total_sec)}</td><td>${fpsLabel(r.server_fps)}</td><td>${(r.server_fps||{}).source || ""}</td></tr>`).join("")}</tbody></table>
     </div>
     <div class="card"><h3>Shards</h3>
-      <table><thead><tr><th>Shard</th><th>Region</th><th class="num">Joins</th><th>Time</th><th>Last joined</th><th>Avg server FPS</th><th>Source</th></tr></thead>
-      <tbody>${servers.map((s) => `<tr><td>${s.shard}</td><td>${s.region_name}</td><td class="num">${s.joins}</td><td>${fmtDur(s.total_sec)}</td><td>${localStamp(s.last_joined)}</td><td>${fpsLabel(s.server_fps)}</td><td>${(s.server_fps||{}).source || ""}</td></tr>`).join("")}</tbody></table>
+      <table><thead><tr>${head}</tr></thead>
+      <tbody>${servers.map((s) => {
+        const fps = s.server_fps || {};
+        const frame = fps.frame_samples ? Math.round(fps.worst_frame_ms || 0) : "—";
+        const over = fps.frame_samples ? (fps.overruns || 0) : "—";
+        return `<tr><td>${s.shard}</td><td>${escapeHTML(shardNameLabel(s))}</td><td>${escapeHTML(regionLabel(s))}</td><td class="num">${s.joins}</td><td>${fmtDur(s.total_sec)}</td><td>${localStamp(s.last_joined)}</td><td>${fpsLabel(s.server_fps)}</td><td class="num">${frame}</td><td class="num">${over}</td><td>${fps.source || ""}</td></tr>`;
+      }).join("")}</tbody></table>
     </div>`;
+  $("view-servers").querySelectorAll("th.sortable").forEach((th) => {
+    th.onclick = async () => {
+      const col = th.dataset.sort;
+      const nextDesc = col === active ? !desc : false;
+      await api.saveServersSort(col, nextDesc);
+      renderServers();
+    };
+  });
 }
 
 async function openSettings() {
@@ -329,10 +691,30 @@ async function checkUpdate() {
   $("cfg-update-msg").textContent = "Checking…";
   try {
     const r = await api.checkUpdate();
-    $("cfg-update-msg").textContent = r.available ? (`Update available: ${r.current} → ${r.latest}`) : (`Up to date (${r.current})`);
+    $("cfg-update-msg").textContent = updateCheckLabel(r);
   } catch (err) {
-    $("cfg-update-msg").textContent = err.message || String(err);
+    const msg = String(err.message || err);
+    $("cfg-update-msg").textContent = /HTTP 404|no releases published yet/i.test(msg)
+      ? "No releases published yet"
+      : msg;
   }
+}
+
+function versionLabel(v) {
+  const s = String(v || "").trim();
+  if (!s || s === "dev") return s || "dev";
+  return s.startsWith("v") ? s : "v" + s;
+}
+
+function updateCheckLabel(r) {
+  if (!r) return "No releases published yet";
+  const noRelease = r.no_release || r.NoRelease;
+  const available = r.available || r.Available;
+  const latest = r.latest || r.Latest;
+  const current = r.current || r.Current;
+  if (noRelease || (!latest && !available)) return "No releases published yet";
+  if (available) return `Update available: ${versionLabel(latest)}`;
+  return `Up to date (${versionLabel(current)})`;
 }
 
 async function findInstalls() {

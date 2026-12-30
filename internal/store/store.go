@@ -134,11 +134,18 @@ CREATE INDEX IF NOT EXISTS idx_missions_session ON missions(session_id);
 	}
 	s.addColumn("sessions", "server_fps_json", "TEXT")
 	s.addColumn("shards", "server_fps_json", "TEXT")
+	s.addColumn("shards", "shard_name", "TEXT")
+	s.addColumn("shards", "shard_name_source", "TEXT")
 	s.addColumn("imports", "size", "INTEGER")
 	s.addColumn("imports", "mtime", "INTEGER")
 	s.addColumn("imports", "byte_offset", "INTEGER")
+	s.addColumn("imports", "parser_rev", "INTEGER")
 	return nil
 }
+
+// parserRev bumps when stored session/shard fields change in a way that
+// requires reparsing unchanged log files (for example shard server FPS).
+const parserRev = 2
 
 func (s *Store) addColumn(table, col, typ string) {
 	_, _ = s.db.Exec("ALTER TABLE " + table + " ADD COLUMN " + col + " " + typ)
@@ -183,9 +190,14 @@ func (s *Store) upsertSession(sess *parser.Session, recompute bool) error {
 	}
 	for _, sh := range sess.Shards {
 		shFPS, _ := json.Marshal(sh.ServerFPS)
-		if _, err := tx.Exec(`INSERT INTO shards (session_id, shard, region, region_name, joined_at, left_at, duration_sec, address, port, again, reuse_count, server_fps_json)
-			VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`, sess.ID, sh.Shard, sh.Region, sh.RegionName, fmtTime(sh.JoinedAt), fmtTime(sh.LeftAt),
-			sh.DurationSec, sh.Address, sh.Port, boolToInt(sh.Again), 0, string(shFPS)); err != nil {
+		nameSource := sh.ShardNameSource
+		if sh.ShardName == "" || nameSource == "" || nameSource == "no api" {
+			nameSource = "no api"
+			sh.ShardName = ""
+		}
+		if _, err := tx.Exec(`INSERT INTO shards (session_id, shard, region, region_name, joined_at, left_at, duration_sec, address, port, again, reuse_count, server_fps_json, shard_name, shard_name_source)
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, sess.ID, sh.Shard, sh.Region, sh.RegionName, fmtTime(sh.JoinedAt), fmtTime(sh.LeftAt),
+			sh.DurationSec, sh.Address, sh.Port, boolToInt(sh.Again), 0, string(shFPS), sh.ShardName, nameSource); err != nil {
 			return err
 		}
 	}
@@ -214,10 +226,10 @@ func (s *Store) upsertSession(sess *parser.Session, recompute bool) error {
 		}
 	}
 	size, mtime := fileFingerprint(sess.SourcePath)
-	if _, err := tx.Exec(`INSERT INTO imports (path, session_id, imported_at, size, mtime, byte_offset) VALUES (?,?,?,?,?,?)
+	if _, err := tx.Exec(`INSERT INTO imports (path, session_id, imported_at, size, mtime, byte_offset, parser_rev) VALUES (?,?,?,?,?,?,?)
 		ON CONFLICT(path) DO UPDATE SET session_id=excluded.session_id, imported_at=excluded.imported_at,
-		size=excluded.size, mtime=excluded.mtime, byte_offset=excluded.byte_offset`,
-		sess.SourcePath, sess.ID, time.Now().UTC().Format(time.RFC3339), size, mtime, size); err != nil {
+		size=excluded.size, mtime=excluded.mtime, byte_offset=excluded.byte_offset, parser_rev=excluded.parser_rev`,
+		sess.SourcePath, sess.ID, time.Now().UTC().Format(time.RFC3339), size, mtime, size, parserRev); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
@@ -234,14 +246,18 @@ func (s *Store) mergeTelemetryFPS(sess *parser.Session) {
 	if err != nil || prev == nil {
 		return
 	}
-	if prev.ServerFPS.Source == "telemetry" || prev.ServerFPS.Source == "mixed" {
+	if keepPrevFPS(prev.ServerFPS, sess.ServerFPS) {
 		sess.ServerFPS = prev.ServerFPS
 	}
 	for i := range sess.Shards {
 		for _, old := range prev.Shards {
 			if old.Shard == sess.Shards[i].Shard && old.JoinedAt.Equal(sess.Shards[i].JoinedAt) {
-				if old.ServerFPS.Source == "telemetry" || old.ServerFPS.Source == "mixed" {
+				if keepPrevFPS(old.ServerFPS, sess.Shards[i].ServerFPS) {
 					sess.Shards[i].ServerFPS = old.ServerFPS
+				}
+				if old.ShardName != "" && old.ShardNameSource == "telemetry" {
+					sess.Shards[i].ShardName = old.ShardName
+					sess.Shards[i].ShardNameSource = "telemetry"
 				}
 				break
 			}
@@ -249,22 +265,49 @@ func (s *Store) mergeTelemetryFPS(sess *parser.Session) {
 	}
 }
 
+// keepPrevFPS preserves stored telemetry stats when a log reparse arrives with
+// only log samples. A newer telemetry write is kept.
+func keepPrevFPS(prev, next parser.FPSStats) bool {
+	prevTele := prev.Source == "telemetry" || prev.Source == "mixed"
+	nextTele := next.Source == "telemetry" || next.Source == "mixed"
+	if !prevTele {
+		return false
+	}
+	if !nextTele {
+		return true
+	}
+	return prev.Samples > next.Samples || prev.FrameSamples > next.FrameSamples
+}
+
 // RecordServerFPS folds a telemetry server-FPS sample into the latest session and its open shard.
 func (s *Store) RecordServerFPS(sessionID, shard string, fps float64) error {
-	if sessionID == "" || fps <= 0 {
+	return s.RecordTelemetry(sessionID, shard, "", fps, 0, 0, false)
+}
+
+// RecordTelemetry records a shard display name and, when hasServer is set, one server-frame sample.
+func (s *Store) RecordTelemetry(sessionID, shard, shardName string, fps, maxFrameMS float64, hitch uint32, hasServer bool) error {
+	if sessionID == "" {
 		return nil
 	}
 	sess, err := s.GetSession(sessionID)
 	if err != nil {
 		return err
 	}
-	sess.ServerFPS.AddSample(fps, "telemetry")
+	if hasServer && fps > 0 {
+		sess.ServerFPS.AddFrame(fps, maxFrameMS, hitch)
+	}
 	for i := range sess.Shards {
 		if shard != "" && sess.Shards[i].Shard != shard {
 			continue
 		}
 		if sess.Shards[i].LeftAt.IsZero() || i == len(sess.Shards)-1 {
-			sess.Shards[i].ServerFPS.AddSample(fps, "telemetry")
+			if shardName != "" && sess.Shards[i].ShardName == "" {
+				sess.Shards[i].ShardName = shardName
+				sess.Shards[i].ShardNameSource = "telemetry"
+			}
+			if hasServer && fps > 0 {
+				sess.Shards[i].ServerFPS.AddFrame(fps, maxFrameMS, hitch)
+			}
 			break
 		}
 	}
@@ -395,18 +438,24 @@ func scanSession(sc scanner) (parser.Session, error) {
 }
 
 func (s *Store) loadChildren(sess *parser.Session) error {
-	rows, err := s.db.Query(`SELECT shard, region, region_name, joined_at, left_at, duration_sec, address, port, again, server_fps_json
+	rows, err := s.db.Query(`SELECT shard, region, region_name, joined_at, left_at, duration_sec, address, port, again, server_fps_json, shard_name, shard_name_source
 		FROM shards WHERE session_id=? ORDER BY joined_at`, sess.ID)
 	if err != nil {
 		return err
 	}
 	for rows.Next() {
 		var sh parser.ShardJoin
-		var joined, left, sfps sql.NullString
+		var joined, left, sfps, sname, ssrc sql.NullString
 		var again int
-		if err := rows.Scan(&sh.Shard, &sh.Region, &sh.RegionName, &joined, &left, &sh.DurationSec, &sh.Address, &sh.Port, &again, &sfps); err != nil {
+		if err := rows.Scan(&sh.Shard, &sh.Region, &sh.RegionName, &joined, &left, &sh.DurationSec, &sh.Address, &sh.Port, &again, &sfps, &sname, &ssrc); err != nil {
 			rows.Close()
 			return err
+		}
+		sh.ShardName = sname.String
+		sh.ShardNameSource = ssrc.String
+		if sh.ShardName == "" || sh.ShardNameSource != "telemetry" {
+			sh.ShardName = ""
+			sh.ShardNameSource = "no api"
 		}
 		sh.JoinedAt = parseTime(joined.String)
 		sh.LeftAt = parseTime(left.String)
@@ -415,9 +464,13 @@ func (s *Store) loadChildren(sess *parser.Session) error {
 		if sh.RegionName == "" || sh.RegionName == sh.Region {
 			_, sh.RegionName = parser.RegionFromShard(sh.Shard)
 		}
+		sh.RegionShort = parser.RegionShort(sh.Region)
 		sess.Shards = append(sess.Shards, sh)
 	}
 	rows.Close()
+	if len(sess.Shards) == 1 && sess.Shards[0].ServerFPS.Samples == 0 && sess.ServerFPS.Samples > 0 {
+		sess.Shards[0].ServerFPS = sess.ServerFPS
+	}
 
 	rows, err = s.db.Query(`SELECT at, code, reason, gamerules, remote, message FROM disconnects WHERE session_id=? ORDER BY at`, sess.ID)
 	if err != nil {
@@ -646,12 +699,15 @@ func (s *Store) unchanged(path string) bool {
 	if err != nil {
 		return false
 	}
-	var size, mtime sql.NullInt64
-	err = s.db.QueryRow(`SELECT size, mtime FROM imports WHERE path=?`, path).Scan(&size, &mtime)
+	var size, mtime, rev sql.NullInt64
+	err = s.db.QueryRow(`SELECT size, mtime, parser_rev FROM imports WHERE path=?`, path).Scan(&size, &mtime, &rev)
 	if err != nil {
 		return false
 	}
 	if !size.Valid || !mtime.Valid {
+		return false
+	}
+	if !rev.Valid || rev.Int64 != parserRev {
 		return false
 	}
 	if size.Int64 != st.Size() || mtime.Int64 != st.ModTime().UnixNano() {

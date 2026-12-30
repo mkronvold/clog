@@ -40,6 +40,7 @@ type PnLGroup struct {
 	BuySCU      float64        `json:"buy_scu"`
 	SellSCU     float64        `json:"sell_scu"`
 	AUECPerHour float64        `json:"auec_per_hour"`
+	Locations   []string       `json:"locations,omitempty"`
 	Commodities []PnLCommodity `json:"commodities"`
 }
 
@@ -51,14 +52,16 @@ type MissionRow struct {
 }
 
 type ServerRow struct {
-	Shard      string          `json:"shard"`
-	Region     string          `json:"region"`
-	RegionName string          `json:"region_name"`
-	RegionShort string         `json:"region_short,omitempty"`
-	Joins      int             `json:"joins"`
-	TotalSec   int64           `json:"total_sec"`
-	LastJoined string          `json:"last_joined"`
-	ServerFPS  parser.FPSStats `json:"server_fps,omitempty"`
+	Shard           string          `json:"shard"`
+	Region          string          `json:"region"`
+	RegionName      string          `json:"region_name"`
+	RegionShort     string          `json:"region_short,omitempty"`
+	Joins           int             `json:"joins"`
+	TotalSec        int64           `json:"total_sec"`
+	LastJoined      string          `json:"last_joined"`
+	ServerFPS       parser.FPSStats `json:"server_fps,omitempty"`
+	ShardName       *string         `json:"shard_name"`
+	ShardNameSource string          `json:"shard_name_source"`
 }
 
 type RegionRow struct {
@@ -80,7 +83,10 @@ type TradeRun struct {
 	Sale        int64          `json:"sale"`
 	Profit      int64          `json:"profit"`
 	Margin      float64        `json:"margin"`
+	BuySCU      float64        `json:"buy_scu"`
+	SellSCU     float64        `json:"sell_scu"`
 	AUECPerHour float64        `json:"auec_per_hour"`
+	Locations   []string       `json:"locations,omitempty"`
 	Commodities []PnLCommodity `json:"commodities"`
 }
 
@@ -126,9 +132,11 @@ func Missions(sessions []parser.Session, status string) []MissionRow {
 
 func Servers(sessions []parser.Session) []ServerRow {
 	type agg struct {
-		row  ServerRow
-		last time.Time
-		fps  parser.FPSStats
+		row     ServerRow
+		last    time.Time
+		fps     parser.FPSStats
+		name    string
+		namedAt time.Time
 	}
 	m := map[string]*agg{}
 	for _, s := range sessions {
@@ -136,7 +144,7 @@ func Servers(sessions []parser.Session) []ServerRow {
 			a := m[sh.Shard]
 			if a == nil {
 				a = &agg{row: ServerRow{
-					Shard: sh.Shard, Region: sh.Region, RegionName: sh.RegionName,
+					Shard: sh.Shard, Region: parser.RegionShort(sh.Region), RegionName: sh.RegionName,
 					RegionShort: parser.RegionShort(sh.Region),
 				}}
 				m[sh.Shard] = a
@@ -148,11 +156,22 @@ func Servers(sessions []parser.Session) []ServerRow {
 				a.row.LastJoined = parser.JSONTime(sh.JoinedAt)
 			}
 			mergeFPS(&a.fps, sh.ServerFPS)
+			if sh.ShardName != "" && sh.ShardNameSource != "no api" && (a.name == "" || sh.JoinedAt.After(a.namedAt)) {
+				a.name = sh.ShardName
+				a.namedAt = sh.JoinedAt
+			}
 		}
 	}
 	out := make([]ServerRow, 0, len(m))
 	for _, a := range m {
 		a.row.ServerFPS = a.fps
+		if a.name != "" {
+			n := a.name
+			a.row.ShardName = &n
+			a.row.ShardNameSource = "telemetry"
+		} else {
+			a.row.ShardNameSource = "no api"
+		}
 		out = append(out, a.row)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Joins > out[j].Joins })
@@ -167,15 +186,16 @@ func Regions(sessions []parser.Session) []RegionRow {
 	m := map[string]*agg{}
 	for _, s := range sessions {
 		for _, sh := range s.Shards {
-			key := sh.Region
+			short := parser.RegionShort(sh.Region)
+			key := short
 			if key == "" {
 				key = sh.RegionName
 			}
 			a := m[key]
 			if a == nil {
 				a = &agg{row: RegionRow{
-					Region: sh.Region, RegionName: sh.RegionName,
-					RegionShort: parser.RegionShort(sh.Region),
+					Region: short, RegionName: sh.RegionName,
+					RegionShort: short,
 				}}
 				m[key] = a
 			}
@@ -214,6 +234,11 @@ func mergeFPS(dst *parser.FPSStats, src parser.FPSStats) {
 	if src.Target > 0 {
 		dst.Target = src.Target
 	}
+	if src.WorstFrameMS > dst.WorstFrameMS {
+		dst.WorstFrameMS = src.WorstFrameMS
+	}
+	dst.Overruns += src.Overruns
+	dst.FrameSamples += src.FrameSamples
 }
 
 func PnLBySession(sessions []parser.Session) []PnLGroup {
@@ -228,6 +253,7 @@ func PnLBySession(sessions []parser.Session) []PnLGroup {
 		g.Day = SessionDay(s)
 		g.StartedAt = parser.JSONTime(s.StartedAt)
 		g.EndedAt = parser.JSONTime(s.EndedAt)
+		g.Locations = uniqueLocations(s.Trades)
 		out = append(out, g)
 	}
 	return out
@@ -308,7 +334,10 @@ func runsForSession(s parser.Session) []TradeRun {
 			Sale:        g.Sale,
 			Profit:      g.Profit,
 			Margin:      g.Margin,
+			BuySCU:      g.BuySCU,
+			SellSCU:     g.SellSCU,
 			AUECPerHour: g.AUECPerHour,
+			Locations:   uniqueLocations(cur),
 			Commodities: g.Commodities,
 		})
 		cur = nil
@@ -415,15 +444,37 @@ func SessionPnL(s parser.Session) PnLGroup {
 	return g
 }
 
-func PnLView(sessions []parser.Session, by string) any {
+// NormalizeBy maps profit-view names onto the two supported modes.
+// session-hour and trade-hour remain accepted aliases.
+func NormalizeBy(by string) string {
 	switch by {
-	case "session-hour":
-		return PnLBySessionHour(sessions)
-	case "trade":
-		return TradeRuns(sessions)
-	case "trade-hour":
-		return TradeRuns(sessions)
+	case "trade", "trade-hour":
+		return "trade"
 	default:
-		return PnLBySession(sessions)
+		return "session"
 	}
+}
+
+func PnLView(sessions []parser.Session, by string) any {
+	if NormalizeBy(by) == "trade" {
+		return TradeRuns(sessions)
+	}
+	return PnLBySession(sessions)
+}
+
+func uniqueLocations(trades []parser.Trade) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, t := range trades {
+		loc := t.Location
+		if loc == "" {
+			continue
+		}
+		if seen[loc] {
+			continue
+		}
+		seen[loc] = true
+		out = append(out, loc)
+	}
+	return out
 }

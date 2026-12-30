@@ -3,6 +3,7 @@ package query
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -35,6 +36,57 @@ func TestDec29TradeHour(t *testing.T) {
 	}
 	if r.AUECPerHour < 800000 || r.AUECPerHour > 860000 {
 		t.Fatalf("auec/h %v", r.AUECPerHour)
+	}
+}
+
+func TestServerJSONUsesShortRegion(t *testing.T) {
+	sess := parser.Session{
+		ID: "s1",
+		Shards: []parser.ShardJoin{{
+			Shard: "pub_ape1a_1_020", Region: "ape1a", RegionName: "Asia Pacific East",
+		}, {
+			Shard: "pub_apse2a_1_040", Region: "apse2a", RegionName: "Australia",
+		}},
+	}
+	servers := Servers([]parser.Session{sess})
+	got := map[string]ServerRow{}
+	for _, s := range servers {
+		got[s.Shard] = s
+	}
+	if got["pub_ape1a_1_020"].Region != "AP East" || got["pub_ape1a_1_020"].RegionName != "Asia Pacific East" {
+		t.Fatalf("ape %+v", got["pub_ape1a_1_020"])
+	}
+	if got["pub_apse2a_1_040"].Region != "AU" || got["pub_apse2a_1_040"].RegionName != "Australia" {
+		t.Fatalf("apse %+v", got["pub_apse2a_1_040"])
+	}
+}
+
+func TestNormalizeByAliases(t *testing.T) {
+	if NormalizeBy("session-hour") != "session" || NormalizeBy("trade-hour") != "trade" {
+		t.Fatal("aliases should collapse to session/trade")
+	}
+	if NormalizeBy("trade") != "trade" || NormalizeBy("") != "session" {
+		t.Fatal("canonical names")
+	}
+}
+
+func TestTradesCSVHasTotalsAndLocalTime(t *testing.T) {
+	sess, err := parser.ParseFile(filepath.Join("..", "..", "testdata", "logs", "Game_24df.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text, err := TradesCSV([]parser.Session{*sess}, "trade-hour")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(text, "auec_per_hour") || !strings.Contains(text, "total") {
+		t.Fatalf("csv missing header/total:\n%s", text)
+	}
+	if strings.Contains(text, "1,024,243") {
+		t.Fatal("csv should use plain numbers")
+	}
+	if !strings.Contains(text, "1024243") {
+		t.Fatalf("missing profit:\n%s", text)
 	}
 }
 

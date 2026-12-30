@@ -12,7 +12,7 @@ If an older `sclog` config directory exists and no `clog` directory does, Citize
 - Tracks one session per launch: start, end, duration, build/version/branch, normal vs crash
 - Records shard joins (region, time on shard). The `again` tag means this join's shard equals the immediately previous shard join, including across session boundaries
 - Records disconnects (for example `Disconnected from server, code 30076`)
-- Records commodity buys/sells and profit by session, session per hour, trade run, and trade run per hour
+- Records commodity buys/sells and profit by session and by trade run, each with totals and aUEC/h
 - Records missions and normalizes status to `accepted`, `completed`, `abandoned`, `failed`, `deactivated`, or `withdrawn`
 - Shows overview stats: system header, server FPS, channel size, shader cache, disk free, screenshots, live process metrics
 - Optional Star Citizen 5.0 telemetry via local gRPC (`TelemetryStream` only; never `TriggerGameAction`)
@@ -90,9 +90,11 @@ Human tables by default. `--json` for bots.
 ```bash
 clog import testdata/logs
 clog sessions --since 7d --json
-clog trades --day 2026-12-29 --by trade-hour --json
+clog trades --day 2026-12-29 --by trade --json
+clog trades --day 2026-12-29 --by trade --csv
 clog missions --status completed --json
 clog servers --json
+clog servers --sort fps --desc
 clog status --json
 clog watch --json
 clog serve
@@ -102,7 +104,7 @@ clog --update
 clog --autoupdate=false
 ```
 
-`--by` accepts `session`, `session-hour`, `trade`, or `trade-hour`.
+`--by` accepts `session` or `trade`. `session-hour` and `trade-hour` are aliases for the same output, which always includes both totals and the per-hour rate. `--csv` writes the selected view as CSV.
 
 Exit codes: `0` success, `1` error, `2` usage, `10` update available (`--check`).
 
@@ -112,30 +114,34 @@ Global flags: `--game-dir`, `--json`, `--version` / `-v`, `--check`, `--update`,
 
 Timestamps are RFC3339 with the machine's local offset. Trade and mission rows include a local `day`.
 
-`trades --json` includes `trades`, `pnl_by_day`, `pnl_by_session`, `pnl_runs`, and `view` for the selected `--by` mode.
+`trades --json` includes `trades`, `pnl_by_day`, `pnl_by_session`, `pnl_runs`, and `view` for the selected `--by` mode. Session and trade-run objects include both totals (`cost`, `sale`, `profit`, `margin`) and `auec_per_hour`.
 
-`servers --json` includes per-shard and per-region `server_fps` (`avg`, `min`, `max`, `samples`, `source`). `source` is `telemetry`, `log`, or `mixed`. Client FPS is never reported as server FPS.
+`servers --json` includes per-shard and per-region `server_fps` (`avg`, `min`, `max`, `samples`, `source`, and when telemetry supplied them `worst_frame_ms`, `overruns`, `frame_samples`). `source` is `telemetry`, `log`, or `mixed`. Client FPS is never reported as server FPS. Each server row includes `shard_name` (string or null) and `shard_name_source` (`telemetry` or `no api`).
 
 `status --json` returns quickly. Channel and shader-cache sizes are cached and refreshed in the background about hourly.
 
 ## Profit views
 
-- **by session**: cost, sales, profit, and margin for each game session
-- **by session per hour**: session profit divided by session duration
-- **by trade**: a run from the first buy to the last matching sell of those goods
-- **by trade per hour**: run profit divided by the run span (first buy to last sell)
+- **By session**: cost, sales, profit, margin, session duration, and aUEC/h over that session duration
+- **By trade**: a run from the first buy to the last matching sell of those goods, with the same totals plus aUEC/h over the first-buy-to-last-sell span
+
+Each session card and trade-run card can copy its commodity table as CSV, or copy a dark-theme PNG of the card for pasting into Discord.
 
 The 29 Dec fixture run is 23:08 to 00:22 local (about 74 min) with profit 1,024,243 aUEC, about 830k aUEC/h.
 
 ## Server FPS
 
-The Telemetry API exposes `game.debug.server.fps` (`ServerPerformance.fps`, mean server frames per second). While telemetry is connected, clog samples that field about every 8 seconds and keeps a running average, minimum, and sample count per session and per shard visit.
+The Telemetry API exposes `game.debug.server` (`ServerPerformance`: mean server FPS, shortest/longest server frame time, and hitch/overrun count). While telemetry is connected, clog samples that object about every 8 seconds and keeps per session and per shard visit: average FPS, minimum FPS, worst (longest) frame time, and total overrun frames. Overruns are attributed from the hitch counter delta after the first sample.
 
-Game.log `<Population Manager Stats> ... fps=48.0/20 ...` is the fallback. The first number is measured **server** FPS; the second is the server FPS target (typically 20). Those lines come from the server-side population manager. They are not client FPS.
+Game.log `<Population Manager Stats> ... fps=48.0/20 ...` is the fallback. The first number is measured **server** FPS; the second is the server FPS target (typically 20). Those lines come from the server-side population manager. They are not client FPS. Log-sourced rows have FPS only; worst frame time and overruns stay empty, and the source is labeled `log`.
+
+Friendly shard names come from telemetry `shard_name` (for example `majestic_galaxy`), matched to a join by `shard_id`. Game.log does not contain the friendly name. JSON uses `shard_name: null` and `shard_name_source: "no api"` when telemetry never supplied a name. The UI and CLI show the literal `no api` in that case. When a name arrives, `shard_name_source` is `telemetry`.
+
+The Servers shards table is sortable by clicking a column header. The chosen column and direction are stored in `config.json` (`servers_sort`, `servers_sort_desc`). `clog servers --sort <column> [--desc]` uses the same columns: `shard`, `name`, `region`, `joins`, `time`, `last`, `fps`, `frame`, `overruns`, `source`.
 
 ## Updates
 
-GitHub Releases on `mkronvold/clog` are the update source. `--check` reports whether a newer release exists. `--update` downloads the matching asset, verifies SHA256 against `checksums.txt`, and replaces the running binary. On Windows the running exe is renamed aside first.
+GitHub Releases on `mkronvold/clog` are the update source. `--check` reports whether a newer release exists. If the repository has no releases yet, `--check` prints that and exits 0; the Settings panel shows **No releases published yet**. `--update` downloads the matching asset, verifies SHA256 against `checksums.txt`, and replaces the running binary. On Windows the running exe is renamed aside first.
 
 Auto-update is off by default. When enabled, clog checks at most once a day at startup.
 
@@ -149,7 +155,7 @@ Game.log itself only shows that telemetry is enabled and listening on `127.0.0.1
 
 ## Regions
 
-Shard codes map as follows: `use` US East, `euw` EU West, `ape` Asia Pacific East (AP East), `apse` Australia (AU). Unknown codes fall back to the raw code.
+Shard codes map as follows: `use` US East, `euw` EU West, `ape` Asia Pacific East, `apse` Australia. Tables and history show the short labels `AP East` and `AU` (US East and EU West stay as-is). JSON includes both `region` (short label) and `region_name` (long name). Shard objects also include `region_code` with the raw shard token. Unknown codes fall back to the raw code.
 
 ## Mission status
 

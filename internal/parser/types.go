@@ -1,6 +1,9 @@
 package parser
 
-import "time"
+import (
+	"encoding/json"
+	"time"
+)
 
 // Session is one game launch, corresponding to one Game.log or backup log.
 type Session struct {
@@ -52,13 +55,14 @@ type PerfInfo struct {
 	FPSAvg       float64 `json:"fps_avg,omitempty"`
 	FPSSamples   int     `json:"fps_samples,omitempty"`
 	// FPS* above are Population Manager server FPS samples from Game.log, not client FPS.
-	WorkingSetMB int     `json:"working_set_mb,omitempty"`
-	PeakCommitMB int     `json:"peak_commit_mb,omitempty"`
+	WorkingSetMB int `json:"working_set_mb,omitempty"`
+	PeakCommitMB int `json:"peak_commit_mb,omitempty"`
 }
 
 type ShardJoin struct {
 	Shard       string    `json:"shard"`
 	Region      string    `json:"region"`
+	RegionShort string    `json:"region_short,omitempty"`
 	RegionName  string    `json:"region_name"`
 	JoinedAt    time.Time `json:"joined_at"`
 	LeftAt      time.Time `json:"left_at,omitempty"`
@@ -67,8 +71,60 @@ type ShardJoin struct {
 	Port        int       `json:"port,omitempty"`
 	Again       bool      `json:"again"`
 	ServerFPS   FPSStats  `json:"server_fps,omitempty"`
-	fpsSum      float64
-	fpsN        int
+	// ShardName is the telemetry display name. Empty when telemetry never supplied one.
+	ShardName       string `json:"shard_name"`
+	ShardNameSource string `json:"shard_name_source,omitempty"`
+	fpsSum          float64
+	fpsN            int
+}
+
+// MarshalJSON emits region as the short label and keeps the raw shard code in region_code.
+func (s ShardJoin) MarshalJSON() ([]byte, error) {
+	short := s.RegionShort
+	if short == "" {
+		short = RegionShort(s.Region)
+	}
+	type out struct {
+		Shard           string    `json:"shard"`
+		Region          string    `json:"region"`
+		RegionCode      string    `json:"region_code,omitempty"`
+		RegionShort     string    `json:"region_short,omitempty"`
+		RegionName      string    `json:"region_name"`
+		JoinedAt        time.Time `json:"joined_at"`
+		LeftAt          time.Time `json:"left_at,omitempty"`
+		DurationSec     int64     `json:"duration_sec"`
+		Address         string    `json:"address,omitempty"`
+		Port            int       `json:"port,omitempty"`
+		Again           bool      `json:"again"`
+		ServerFPS       FPSStats  `json:"server_fps,omitempty"`
+		ShardName       *string   `json:"shard_name"`
+		ShardNameSource string    `json:"shard_name_source"`
+	}
+	source := s.ShardNameSource
+	var name *string
+	if s.ShardName != "" && source != "no api" {
+		n := s.ShardName
+		name = &n
+		if source == "" {
+			source = "telemetry"
+		}
+	} else {
+		source = "no api"
+	}
+	return json.Marshal(out{
+		Shard: s.Shard, Region: short, RegionCode: s.Region, RegionShort: short, RegionName: s.RegionName,
+		JoinedAt: s.JoinedAt, LeftAt: s.LeftAt, DurationSec: s.DurationSec,
+		Address: s.Address, Port: s.Port, Again: s.Again, ServerFPS: s.ServerFPS,
+		ShardName: name, ShardNameSource: source,
+	})
+}
+
+// DisplayShardName is the label shown next to a shard id.
+func (s ShardJoin) DisplayShardName() string {
+	if s.ShardName != "" && s.ShardNameSource != "no api" {
+		return s.ShardName
+	}
+	return "no api"
 }
 
 // FPSStats is a running average of SERVER frames per second.
@@ -81,6 +137,15 @@ type FPSStats struct {
 	Samples int     `json:"samples,omitempty"`
 	Target  float64 `json:"target,omitempty"`
 	Source  string  `json:"source,omitempty"`
+	// WorstFrameMS is the longest server frame time seen, in milliseconds. Telemetry only.
+	WorstFrameMS float64 `json:"worst_frame_ms,omitempty"`
+	// Overruns is the total server hitch/overrun frames attributed to this session or join. Telemetry only.
+	Overruns int `json:"overruns,omitempty"`
+	// FrameSamples counts telemetry frames that included server frame stats.
+	FrameSamples int `json:"frame_samples,omitempty"`
+	// LastHitch is the previous cumulative hitch counter, used to attribute deltas.
+	LastHitch uint32 `json:"last_hitch,omitempty"`
+	HitchInit bool   `json:"hitch_init,omitempty"`
 }
 
 // AddSample folds one server FPS reading into the running stats.
@@ -104,6 +169,31 @@ func (s *FPSStats) AddSample(fps float64, source string) {
 			s.Source = "mixed"
 		}
 	}
+}
+
+// AddFrame folds one telemetry ServerPerformance sample into the stats.
+// hitch is treated as a cumulative counter: the first sample sets the baseline,
+// later increases add the delta, and a drop is treated as a counter reset.
+func (s *FPSStats) AddFrame(fps, maxFrameMS float64, hitch uint32) {
+	s.AddSample(fps, "telemetry")
+	if maxFrameMS > s.WorstFrameMS {
+		s.WorstFrameMS = maxFrameMS
+	}
+	if s.FrameSamples == 0 && maxFrameMS > 0 {
+		s.WorstFrameMS = maxFrameMS
+	}
+	s.FrameSamples++
+	if !s.HitchInit {
+		s.LastHitch = hitch
+		s.HitchInit = true
+		return
+	}
+	if hitch >= s.LastHitch {
+		s.Overruns += int(hitch - s.LastHitch)
+	} else {
+		s.Overruns += int(hitch)
+	}
+	s.LastHitch = hitch
 }
 
 type Disconnect struct {
