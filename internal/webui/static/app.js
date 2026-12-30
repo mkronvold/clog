@@ -667,7 +667,7 @@ function tradeCardHeader(opts) {
       <button type="button" class="chevron" data-collapse="${escapeAttr(opts.key)}" aria-label="${opts.collapsed ? "Expand" : "Collapse"}">${opts.collapsed ? "▸" : "▾"}</button>
       <div class="card-line">
         <span class="card-range">${escapeHTML(opts.range)}</span>
-        <button type="button" class="profit-open ${profitClass}" data-split="${opts.splitIdx}" data-full-split="1">${auec(opts.profit)}</button>
+        <span class="card-profit"><span class="profit-label">Profit</span> <button type="button" class="profit-open ${profitClass}" data-split="${opts.splitIdx}" data-full-split="1">${auec(opts.profit)}</button></span>
       </div>
       ${opts.actions}
     </div>
@@ -1268,8 +1268,15 @@ async function renderCardPNG(card) {
   const rangeText = String(card.range || "").toUpperCase();
   ctx.fillText(rangeText, pad, y);
   const profitText = Math.round(card.profit || 0).toLocaleString() + " AUEC";
+  const profitLabel = "PROFIT";
+  ctx.font = "600 12px Segoe UI, sans-serif";
+  const profitW = ctx.measureText(profitText).width;
+  const labelW = ctx.measureText(profitLabel).width;
+  const profitX = width - pad - profitW;
+  ctx.fillStyle = "#8b98a8";
+  ctx.fillText(profitLabel, profitX - 8 - labelW, y);
   ctx.fillStyle = (card.profit || 0) >= 0 ? "#7ad0a8" : "#e07070";
-  ctx.fillText(profitText, width - pad - ctx.measureText(profitText).width, y);
+  ctx.fillText(profitText, profitX, y);
   y += 22;
   const drawnPills = [];
   if (pillLayout.pills.length) {

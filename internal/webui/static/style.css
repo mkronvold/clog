@@ -249,6 +249,9 @@ th.sortable:hover { color: var(--text); }
 }
 .card-summary { margin: 0 0 8px; }
 .card-range { min-width: 0; }
+.card-profit { display: inline-flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+.profit-label { color: var(--muted); font: inherit; letter-spacing: inherit; text-transform: uppercase; }
+.trade-card .card-head { gap: 18px; }
 .card-actions { display: flex; gap: 4px; flex: 0 0 auto; }
 .icon-btn {
   width: 28px; height: 28px; padding: 0; display: grid; place-items: center;
