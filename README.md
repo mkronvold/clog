@@ -36,7 +36,7 @@ The desktop window title is **Citizen Log**. Title bar (right side, left to righ
 Version is injected at build time:
 
 ```bash
-go build -ldflags "-X github.com/mkronvold/clog/internal/version.Version=0.2.4" ...
+go build -ldflags "-X github.com/mkronvold/clog/internal/version.Version=0.2.5" ...
 ```
 
 Untagged local builds report `dev`.
@@ -46,14 +46,14 @@ Untagged local builds report `dev`.
 WebView2 is required at runtime. The Windows icon is embedded from `cmd/clog/rsrc_windows_amd64.syso` (generated from `build/windows/icon.ico`).
 
 ```bat
-go build -tags desktop,production -ldflags "-H windowsgui -X github.com/mkronvold/clog/internal/version.Version=0.2.4" -o clog.exe ./cmd/clog
+go build -tags desktop,production -ldflags "-H windowsgui -X github.com/mkronvold/clog/internal/version.Version=0.2.5" -o clog.exe ./cmd/clog
 ```
 
 ### Linux amd64 GUI
 
 ```bash
 sudo apt-get install gcc libgtk-3-dev libwebkit2gtk-4.1-dev
-CGO_ENABLED=1 go build -tags desktop,production,webkit2_41 -ldflags "-X github.com/mkronvold/clog/internal/version.Version=0.2.4" -o clog ./cmd/clog
+CGO_ENABLED=1 go build -tags desktop,production,webkit2_41 -ldflags "-X github.com/mkronvold/clog/internal/version.Version=0.2.5" -o clog ./cmd/clog
 ```
 
 The Linux window icon comes from `build/appicon.png`. A desktop entry is in `packaging/clog.desktop` with `packaging/clog.png`.
@@ -154,7 +154,9 @@ Auto-update is off by default. When enabled, clog checks at most once a day at s
 
 The GUI shows **Offline** when the telemetry port refuses the connection. `clog status --json` keeps the full dial error in `telemetry.error`.
 
-To cut a release, push a tag such as `v0.2.4`. The GitHub Actions workflow builds the Windows GUI exe, Linux GUI, and Linux CLI, then uploads those binaries plus `checksums.txt`.
+Settings includes **UI scale**, from 50% to 200% in 5% steps, default 100%. The slider, number field, and **Reset to 100%** apply immediately to the desktop window and the browser UI. Ctrl+= or Ctrl++ zooms in, Ctrl+- zooms out, and Ctrl+0 resets. The value is stored as `ui_scale` in clog's `config.json`. `clog config set ui_scale 125` and `clog config get ui_scale` read and write the same setting. Card image copy stays at a fixed size.
+
+To cut a release, push a tag such as `v0.2.5`. The GitHub Actions workflow builds the Windows GUI exe, Linux GUI, and Linux CLI, then uploads those binaries plus `checksums.txt`.
 
 ## Telemetry passphrase
 

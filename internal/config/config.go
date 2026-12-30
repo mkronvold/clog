@@ -28,6 +28,36 @@ type Config struct {
 	Window              WindowState `json:"window"`
 	ServersSort         string      `json:"servers_sort,omitempty"`
 	ServersSortDesc     bool        `json:"servers_sort_desc,omitempty"`
+	UIScale             int         `json:"ui_scale,omitempty"`
+}
+
+const (
+	DefaultUIScale = 100
+	MinUIScale     = 50
+	MaxUIScale     = 200
+	UIScaleStep    = 5
+)
+
+// ClampUIScale keeps a UI scale inside 50–200 and snaps it to a 5% step.
+// A missing or zero value becomes the 100% default.
+func ClampUIScale(n int) int {
+	if n == 0 {
+		return DefaultUIScale
+	}
+	if n < MinUIScale {
+		n = MinUIScale
+	}
+	if n > MaxUIScale {
+		n = MaxUIScale
+	}
+	n = ((n + UIScaleStep/2) / UIScaleStep) * UIScaleStep
+	if n < MinUIScale {
+		return MinUIScale
+	}
+	if n > MaxUIScale {
+		return MaxUIScale
+	}
+	return n
 }
 
 func Default() Config {
@@ -39,6 +69,7 @@ func Default() Config {
 			Width:  1280,
 			Height: 800,
 		},
+		UIScale: DefaultUIScale,
 	}
 }
 
@@ -181,6 +212,7 @@ func Load() (Config, error) {
 	if cfg.Window.Height <= 0 {
 		cfg.Window.Height = 800
 	}
+	cfg.UIScale = ClampUIScale(cfg.UIScale)
 	return cfg, nil
 }
 
@@ -189,6 +221,7 @@ func Save(cfg Config) error {
 	if err != nil {
 		return err
 	}
+	cfg.UIScale = ClampUIScale(cfg.UIScale)
 	data, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
 		return err

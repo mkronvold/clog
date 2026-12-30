@@ -49,6 +49,24 @@ func TestImportAndSessionsJSON(t *testing.T) {
 	if code := Run([]string{"--version"}); code != ExitOK {
 		t.Fatalf("version exit %d", code)
 	}
+	if code := Run([]string{"config", "set", "ui_scale", "125"}); code != ExitOK {
+		t.Fatalf("config set exit %d", code)
+	}
+	got, code := captureStdout(t, func() int {
+		return Run([]string{"config", "get", "ui_scale"})
+	})
+	if code != ExitOK || strings.TrimSpace(got) != "125" {
+		t.Fatalf("config get %q exit %d", got, code)
+	}
+	if code := Run([]string{"config", "set", "ui_scale", "12"}); code != ExitOK {
+		t.Fatalf("config clamp exit %d", code)
+	}
+	got, code = captureStdout(t, func() int {
+		return Run([]string{"config", "get", "ui_scale"})
+	})
+	if code != ExitOK || strings.TrimSpace(got) != "50" {
+		t.Fatalf("clamped config get %q exit %d", got, code)
+	}
 	if _, err := os.Stat(filepath.Join(cfg, "clog", "clog.db")); err != nil {
 		t.Fatal(err)
 	}

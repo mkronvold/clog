@@ -133,6 +133,8 @@ func Run(args []string) int {
 		return cmdServe(a, opts)
 	case "find":
 		return cmdFind(opts)
+	case "config":
+		return cmdConfig(rest)
 	default:
 		fmt.Fprintf(os.Stderr, "unknown command %q\n", cmd)
 		printUsage(os.Stderr)
@@ -320,6 +322,7 @@ Usage:
   clog import [dir]
   clog serve [--listen 127.0.0.1:8787]
   clog find [--json]
+  clog config [get ui_scale|set ui_scale N]
   clog version
   clog --version
   clog --check
@@ -753,6 +756,38 @@ func cmdImport(a *app.App, path string) int {
 
 func cmdFind(opts options) int {
 	return runFind(opts)
+}
+
+func cmdConfig(args []string) int {
+	cfg, err := config.Load()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return ExitError
+	}
+	if len(args) == 0 {
+		fmt.Printf("ui_scale %d\n", cfg.UIScale)
+		return ExitOK
+	}
+	if len(args) == 2 && args[0] == "get" && args[1] == "ui_scale" {
+		fmt.Println(cfg.UIScale)
+		return ExitOK
+	}
+	if len(args) == 3 && args[0] == "set" && args[1] == "ui_scale" {
+		n, err := strconv.Atoi(args[2])
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "ui_scale must be a number")
+			return ExitUsage
+		}
+		cfg.UIScale = config.ClampUIScale(n)
+		if err := config.Save(cfg); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return ExitError
+		}
+		fmt.Println(cfg.UIScale)
+		return ExitOK
+	}
+	fmt.Fprintln(os.Stderr, "usage: clog config [get ui_scale|set ui_scale N]")
+	return ExitUsage
 }
 
 func writeJSON(v any) int {

@@ -16,6 +16,10 @@ const api = {
     if (native) return Desktop().SaveConfig(cfg);
     return send("/api/config", cfg);
   },
+  async saveUIScale(scale) {
+    if (native) return Desktop().SaveUIScale(scale);
+    return send("/api/ui-scale", { ui_scale: scale });
+  },
   async find() { return native ? Desktop().FindInstalls() : get("/api/find"); },
   async browse(path) { return get("/api/browse?path=" + encodeURIComponent(path || "")); },
   async browseGame() { return native ? Desktop().BrowseGameDir() : null; },
@@ -48,6 +52,36 @@ async function send(url, body) {
 }
 
 const $ = (id) => document.getElementById(id);
+let uiScale = 100;
+
+function clampUIScale(n) {
+  n = Math.round(Number(n));
+  if (!Number.isFinite(n) || n === 0) n = 100;
+  if (n < 50) n = 50;
+  if (n > 200) n = 200;
+  n = Math.round(n / 5) * 5;
+  if (n < 50) n = 50;
+  if (n > 200) n = 200;
+  return n;
+}
+
+function applyUIScale(n, persist) {
+  uiScale = clampUIScale(n);
+  const zoom = String(uiScale / 100);
+  document.documentElement.style.setProperty("--ui-zoom", zoom);
+  document.documentElement.style.zoom = zoom;
+  const boot = document.getElementById("ui-scale-boot");
+  if (boot) boot.textContent = "html{--ui-zoom:" + zoom + ";zoom:" + zoom + "}";
+  const slider = $("cfg-scale");
+  const num = $("cfg-scale-num");
+  const readout = $("cfg-scale-readout");
+  if (slider) slider.value = String(uiScale);
+  if (num) num.value = String(uiScale);
+  if (readout) readout.textContent = uiScale + "%";
+  if (persist) {
+    api.saveUIScale(uiScale).catch((err) => toast(err.message || String(err)));
+  }
+}
 let view = "overview";
 let profitView = localStorage.getItem("clog.profitView") || "session";
 if (profitView === "session-hour") profitView = "session";
@@ -228,6 +262,22 @@ document.querySelectorAll(".nav").forEach((btn) => {
 $("btn-settings").onclick = openSettings;
 $("settings-close").onclick = () => $("settings").classList.add("hidden");
 $("cfg-save").onclick = saveSettings;
+$("cfg-scale").oninput = () => applyUIScale($("cfg-scale").value, true);
+$("cfg-scale-num").onchange = () => applyUIScale($("cfg-scale-num").value, true);
+$("cfg-scale-reset").onclick = () => applyUIScale(100, true);
+window.addEventListener("keydown", (e) => {
+  if (!e.ctrlKey || e.altKey || e.metaKey) return;
+  if (e.key === "=" || e.key === "+" || e.code === "NumpadAdd") {
+    e.preventDefault();
+    applyUIScale(uiScale + 5, true);
+  } else if (e.key === "-" || e.key === "_" || e.code === "NumpadSubtract") {
+    e.preventDefault();
+    applyUIScale(uiScale - 5, true);
+  } else if (e.key === "0" || e.code === "Numpad0") {
+    e.preventDefault();
+    applyUIScale(100, true);
+  }
+});
 $("cfg-find").onclick = findInstalls;
 $("cfg-import").onclick = importLogs;
 $("cfg-browse").onclick = browseGame;
@@ -1324,6 +1374,7 @@ async function openSettings() {
   $("cfg-pass").placeholder = cfg.telemetry_passphrase ? "saved (leave blank to keep)" : "from Options → Comms → Game Telemetry Passphrase";
   $("cfg-tele").value = cfg.telemetry_addr || "127.0.0.1:2942";
   $("cfg-autoupdate").checked = !!cfg.auto_update;
+  applyUIScale(cfg.ui_scale || 100, false);
   try {
     const p = await api.passphrase();
     $("cfg-pass-src").textContent = p && p.found ? ("found in " + p.source) : "manual entry is only needed to pull from another system";
@@ -1339,6 +1390,7 @@ async function saveSettings() {
   cfg.channel = $("cfg-channel").value;
   cfg.telemetry_addr = $("cfg-tele").value.trim();
   cfg.auto_update = $("cfg-autoupdate").checked;
+  cfg.ui_scale = uiScale;
   const pass = $("cfg-pass").value;
   if (pass) cfg.telemetry_passphrase = pass;
   try {
@@ -1476,5 +1528,6 @@ function escapeHTML(s) {
 }
 function escapeAttr(s) { return escapeHTML(s).replace(/"/g, "&quot;"); }
 
+api.config().then((cfg) => applyUIScale(cfg.ui_scale || 100, false)).catch(() => {});
 refresh();
 setInterval(() => { if (view === "overview") refresh(); }, 60000);

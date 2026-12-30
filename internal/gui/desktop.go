@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"io/fs"
+	"net/http"
 	"os"
 	"strings"
 	"time"
@@ -67,11 +68,28 @@ func Run() error {
 		AlwaysOnTop:      cfg.Window.Pinned,
 		WindowStartState: startState,
 		BackgroundColour: &options.RGBA{R: 14, G: 16, B: 20, A: 255},
-		AssetServer:      &assetserver.Options{Assets: assets},
-		OnStartup:        d.startup,
-		OnBeforeClose:    d.beforeClose,
-		OnShutdown:       d.shutdown,
-		Bind:             []interface{}{d},
+		AssetServer: &assetserver.Options{
+			Assets: assets,
+			Middleware: func(next http.Handler) http.Handler {
+				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if r.URL.Path == "/" || r.URL.Path == "/index.html" {
+						html, err := webui.IndexHTML(d.app.Cfg.UIScale)
+						if err != nil {
+							http.Error(w, err.Error(), 500)
+							return
+						}
+						w.Header().Set("Content-Type", "text/html; charset=utf-8")
+						_, _ = w.Write(html)
+						return
+					}
+					next.ServeHTTP(w, r)
+				})
+			},
+		},
+		OnStartup:     d.startup,
+		OnBeforeClose: d.beforeClose,
+		OnShutdown:    d.shutdown,
+		Bind:          []interface{}{d},
 		Windows: &windows.Options{
 			WebviewIsTransparent:              false,
 			WindowIsTranslucent:               false,
@@ -213,8 +231,21 @@ func (d *Desktop) GetConfig() config.Config {
 	return cfg
 }
 
+func (d *Desktop) SaveUIScale(scale int) (int, error) {
+	d.app.Cfg.UIScale = config.ClampUIScale(scale)
+	if err := config.Save(d.app.Cfg); err != nil {
+		return d.app.Cfg.UIScale, err
+	}
+	return d.app.Cfg.UIScale, nil
+}
+
 func (d *Desktop) SaveConfig(cfg config.Config) error {
 	cfg.Window = d.app.Cfg.Window
+	if cfg.UIScale == 0 {
+		cfg.UIScale = d.app.Cfg.UIScale
+	} else {
+		cfg.UIScale = config.ClampUIScale(cfg.UIScale)
+	}
 	if cfg.Listen == "" {
 		cfg.Listen = d.app.Cfg.Listen
 	}
