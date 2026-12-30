@@ -200,6 +200,12 @@ func Handler(a *app.App) http.Handler {
 			} else {
 				cfg.UIScale = config.ClampUIScale(cfg.UIScale)
 			}
+			if cfg.TimeFormat == "" {
+				cfg.TimeFormat = a.Cfg.TimeFormat
+			}
+			if cfg.ShowSeconds == nil {
+				cfg.ShowSeconds = a.Cfg.ShowSeconds
+			}
 			if err := a.SaveConfig(cfg); err != nil {
 				http.Error(w, err.Error(), 400)
 				return

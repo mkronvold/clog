@@ -40,7 +40,10 @@
       <button data-view="missions" class="nav">Missions</button>
       <button data-view="servers" class="nav">Servers</button>
     </nav>
-    <div id="live-pill" class="pill">idle</div>
+    <div class="top-status">
+      <div id="live-pill" class="pill">idle</div>
+      <button id="btn-refresh" class="pill refresh-pill" type="button">↻ Refresh</button>
+    </div>
   </header>
 
   <main>
@@ -93,6 +96,16 @@
           <span id="cfg-scale-readout">100%</span>
           <button type="button" id="cfg-scale-reset" class="linkish">Reset to 100%</button>
         </div>
+      </label>
+      <label>Time format
+        <select id="cfg-time-format">
+          <option value="24h">24-hour</option>
+          <option value="12h">12-hour</option>
+        </select>
+      </label>
+      <label class="setting-toggle">
+        <span>Show seconds</span>
+        <input id="cfg-seconds" type="checkbox" />
       </label>
       <label class="setting-toggle">
         <span>Auto-update (off by default; checks GitHub Releases at most once a day)</span>

@@ -32,6 +32,18 @@ type Config struct {
 	ServersSort         string      `json:"servers_sort,omitempty"`
 	ServersSortDesc     bool        `json:"servers_sort_desc,omitempty"`
 	UIScale             int         `json:"ui_scale,omitempty"`
+	TimeFormat          string      `json:"time_format,omitempty"`
+	ShowSeconds         *bool       `json:"show_seconds,omitempty"`
+}
+
+func BoolPtr(v bool) *bool { return &v }
+
+func (c Config) SecondsVisible() bool {
+	return c.ShowSeconds == nil || *c.ShowSeconds
+}
+
+func (c Config) Hour12() bool {
+	return c.TimeFormat == "12h"
 }
 
 const (
@@ -72,7 +84,9 @@ func Default() Config {
 			Width:  1280,
 			Height: 800,
 		},
-		UIScale: DefaultUIScale,
+		UIScale:     DefaultUIScale,
+		TimeFormat:  "24h",
+		ShowSeconds: BoolPtr(true),
 	}
 }
 
@@ -227,6 +241,12 @@ func normalize(cfg *Config) {
 		cfg.Window.Height = 800
 	}
 	cfg.UIScale = ClampUIScale(cfg.UIScale)
+	if cfg.TimeFormat != "12h" {
+		cfg.TimeFormat = "24h"
+	}
+	if cfg.ShowSeconds == nil {
+		cfg.ShowSeconds = BoolPtr(true)
+	}
 }
 
 // Update reloads config, applies fn, and saves the result under one lock.
