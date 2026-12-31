@@ -83,6 +83,62 @@ func compareServer(a, b ServerRow, col string) int {
 	}
 }
 
+// SortMissions orders mission rows. Missing cost, payout, or net always sort last.
+func SortMissions(rows []MissionRow, column string, desc bool) {
+	col := strings.ToLower(strings.TrimSpace(column))
+	if col == "" {
+		return
+	}
+	sort.SliceStable(rows, func(i, j int) bool {
+		a, b := rows[i], rows[j]
+		am, bm := missionMissing(a, col), missionMissing(b, col)
+		if am != bm {
+			return !am && bm
+		}
+		if am && bm {
+			return a.ID < b.ID
+		}
+		cmp := compareMission(a, b, col)
+		if cmp == 0 {
+			return a.ID < b.ID
+		}
+		if desc {
+			return cmp > 0
+		}
+		return cmp < 0
+	})
+}
+
+func missionMissing(r MissionRow, col string) bool {
+	switch col {
+	case "cost":
+		return r.ContractCostAUEC == nil
+	case "payout", "reward":
+		return r.PayoutAUEC == nil
+	case "net":
+		return r.NetAUEC == nil
+	default:
+		return false
+	}
+}
+
+func compareMission(a, b MissionRow, col string) int {
+	switch col {
+	case "cost":
+		return cmpInt64(*a.ContractCostAUEC, *b.ContractCostAUEC)
+	case "payout", "reward":
+		return cmpInt64(*a.PayoutAUEC, *b.PayoutAUEC)
+	case "net":
+		return cmpInt64(*a.NetAUEC, *b.NetAUEC)
+	case "status":
+		return strings.Compare(a.Status, b.Status)
+	case "title":
+		return strings.Compare(strings.ToLower(a.Title), strings.ToLower(b.Title))
+	default:
+		return 0
+	}
+}
+
 func cmpInt(a, b int) int {
 	switch {
 	case a < b:

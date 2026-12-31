@@ -46,9 +46,11 @@ type PnLGroup struct {
 
 type MissionRow struct {
 	parser.Mission
-	SessionID string `json:"session_id"`
-	Day       string `json:"day"`
-	LocalAt   string `json:"local_at,omitempty"`
+	SessionID   string `json:"session_id"`
+	Day         string `json:"day"`
+	LocalAt     string `json:"local_at,omitempty"`
+	CostInPnL   bool   `json:"cost_in_pnl,omitempty"`
+	PayoutInPnL bool   `json:"payout_in_pnl,omitempty"`
 }
 
 type ServerRow struct {
@@ -128,6 +130,14 @@ func Missions(sessions []parser.Session, status string) []MissionRow {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].AcceptedAt.After(out[j].AcceptedAt) })
 	return out
+}
+
+// MarkMissionPicks flags missions whose cost or payout is already in trade P&L.
+func MarkMissionPicks(rows []MissionRow, picks map[string]bool) {
+	for i := range rows {
+		rows[i].CostInPnL = picks[rows[i].ID+"\x00cost"]
+		rows[i].PayoutInPnL = picks[rows[i].ID+"\x00payout"]
+	}
 }
 
 func Servers(sessions []parser.Session) []ServerRow {
@@ -251,7 +261,7 @@ func PnLBySession(sessions []parser.Session) []PnLGroup {
 	var out []PnLGroup
 	for _, s := range sessions {
 		g := pnlFromTrades(s.Trades, s.DurationSec)
-		if g.Cost == 0 && g.Sale == 0 {
+		if g.Cost == 0 && g.Sale == 0 && !hasVirtual(s.Trades) {
 			continue
 		}
 		g.Key = s.ID
@@ -292,7 +302,7 @@ func PnLByDay(sessions []parser.Session) []PnLGroup {
 	for _, day := range order {
 		b := days[day]
 		g := pnlFromTrades(b.trades, b.dur)
-		if g.Cost == 0 && g.Sale == 0 {
+		if g.Cost == 0 && g.Sale == 0 && !hasVirtual(b.trades) {
 			continue
 		}
 		g.Key = day
@@ -359,6 +369,10 @@ func runsForSession(s parser.Session) []TradeRun {
 			continue
 		}
 		if len(cur) == 0 {
+			if t.Virtual {
+				cur = append(cur, t)
+				flush()
+			}
 			continue
 		}
 		cur = append(cur, t)
@@ -440,6 +454,15 @@ func pnlFromTrades(trades []parser.Trade, durationSec int64) PnLGroup {
 	}
 	sort.Slice(g.Commodities, func(i, j int) bool { return g.Commodities[i].Commodity < g.Commodities[j].Commodity })
 	return g
+}
+
+func hasVirtual(trades []parser.Trade) bool {
+	for _, t := range trades {
+		if t.Virtual {
+			return true
+		}
+	}
+	return false
 }
 
 func SessionPnL(s parser.Session) PnLGroup {

@@ -52,6 +52,8 @@ type options struct {
 	fee        bool
 	trade      string
 	group      string
+	mission    string
+	kind       string
 }
 
 func Run(args []string) int {
@@ -112,7 +114,7 @@ func Run(args []string) int {
 	case "sessions":
 		return cmdSessions(a, opts)
 	case "trades":
-		return cmdTrades(a, opts)
+		return cmdTrades(a, opts, rest)
 	case "split":
 		return cmdSplit(a, opts)
 	case "missions":
@@ -273,6 +275,22 @@ func parseCmd(opts options, args []string) (options, []string, error) {
 			opts.sort = v
 		case strings.HasPrefix(a, "--sort="):
 			opts.sort = strings.TrimPrefix(a, "--sort=")
+		case a == "--mission":
+			v, err := need()
+			if err != nil {
+				return opts, nil, err
+			}
+			opts.mission = v
+		case strings.HasPrefix(a, "--mission="):
+			opts.mission = strings.TrimPrefix(a, "--mission=")
+		case a == "--kind":
+			v, err := need()
+			if err != nil {
+				return opts, nil, err
+			}
+			opts.kind = v
+		case strings.HasPrefix(a, "--kind="):
+			opts.kind = strings.TrimPrefix(a, "--kind=")
 		case a == "--group":
 			v, err := need()
 			if err != nil {
@@ -312,10 +330,12 @@ Usage:
   clog gui                     Open the native desktop window
   clog sessions [--since 7d] [--day YYYY-MM-DD] [--json]
   clog trades [--day YYYY-MM-DD] [--session ID] [--by session|trade] [--group EXPR] [--json] [--csv]
+  clog trades add-contract --mission ID --kind cost|payout
+  clog trades remove-contract --mission ID --kind cost|payout
   clog split --profit N [--unrecorded N] [--op 10%|N] [--ways N] [--fee] [--json]
   clog split --session ID [--unrecorded N] [--op 10%|N] [--ways N] [--fee] [--json]
   clog split --trade N [--unrecorded N] [--op 10%|N] [--ways N] [--fee] [--json]
-  clog missions [--status completed|abandoned|failed|accepted|deactivated|withdrawn] [--json]
+  clog missions [--status completed|abandoned|failed|accepted|deactivated|withdrawn] [--sort cost|payout|net] [--desc] [--json]
   clog servers [--json] [--sort shard|name|region|joins|time|last|fps|frame|overruns|source] [--desc]
   clog status [--json]
   clog watch [--json]
@@ -424,7 +444,24 @@ func cmdSessions(a *app.App, opts options) int {
 	return ExitOK
 }
 
-func cmdTrades(a *app.App, opts options) int {
+func cmdTrades(a *app.App, opts options, rest []string) int {
+	if len(rest) > 0 && (rest[0] == "add-contract" || rest[0] == "remove-contract") {
+		if opts.mission == "" || (opts.kind != "cost" && opts.kind != "payout") {
+			fmt.Fprintln(os.Stderr, "usage: clog trades add-contract|remove-contract --mission ID --kind cost|payout")
+			return ExitUsage
+		}
+		var err error
+		if rest[0] == "add-contract" {
+			err = a.Store.AddContractPnL(opts.mission, opts.kind)
+		} else {
+			err = a.Store.RemoveContractPnL(opts.mission, opts.kind)
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return ExitError
+		}
+		return ExitOK
+	}
 	list, err := a.Sessions(opts.since, opts.day, opts.channel)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -498,8 +535,12 @@ func cmdTrades(a *app.App, opts options) int {
 	w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
 	fmt.Fprintln(w, "TIME\tSIDE\tCOMMODITY\tSCU\tAUEC\tLOCATION\tDAY")
 	for _, t := range rows {
+		name := t.Commodity
+		if t.Virtual {
+			name = "CONTRACT " + t.Location
+		}
 		fmt.Fprintf(w, "%s\t%s\t%s\t%.2f\t%d\t%s\t%s\n",
-			parser.FormatDisplay(t.At, a.Cfg.Hour12(), a.Cfg.SecondsVisible()), t.Side, t.Commodity, t.SCU, t.AUEC, t.Location, t.Day)
+			parser.FormatDisplay(t.At, a.Cfg.Hour12(), a.Cfg.SecondsVisible()), t.Side, name, t.SCU, t.AUEC, t.Location, t.Day)
 	}
 	w.Flush()
 	fmt.Println()
@@ -630,17 +671,20 @@ func cmdMissions(a *app.App, opts options) int {
 		return ExitError
 	}
 	rows := query.Missions(list, opts.status)
+	if opts.sort != "" {
+		query.SortMissions(rows, opts.sort, opts.desc)
+	}
 	if opts.json {
 		return writeJSON(rows)
 	}
 	w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(w, "ACCEPTED\tSTATUS\tREWARD\tTITLE")
+	fmt.Fprintln(w, "ACCEPTED\tSTATUS\tCOST\tPAYOUT\tNET\tTITLE")
 	for _, m := range rows {
 		stamp := parser.FormatDisplay(m.AcceptedAt, a.Cfg.Hour12(), a.Cfg.SecondsVisible())
 		if stamp == "" {
 			stamp = m.LocalAt
 		}
-		fmt.Fprintf(w, "%s\t%s\t%d\t%s\n", stamp, m.Status, m.RewardAUEC, m.Title)
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", stamp, m.Status, fmtMissionAmt(m.ContractCostAUEC, m.CostSource), fmtMissionAmt(m.PayoutAUEC, m.PayoutSource), fmtMissionAmt(m.NetAUEC, ""), m.Title)
 	}
 	w.Flush()
 	return ExitOK
@@ -688,6 +732,22 @@ func fpsSource(s parser.FPSStats) string {
 		return "no api"
 	}
 	return s.Source
+}
+
+func fmtMissionAmt(n *int64, source string) string {
+	if n == nil {
+		if source == "ambiguous" {
+			return "ambiguous"
+		}
+		return "—"
+	}
+	if source != "" && source != "api" && source != "log" {
+		return fmt.Sprintf("%d (%s)", *n, source)
+	}
+	if source != "" {
+		return fmt.Sprintf("%d (%s)", *n, source)
+	}
+	return fmt.Sprintf("%d", *n)
 }
 
 func fmtFPS(s parser.FPSStats) string {

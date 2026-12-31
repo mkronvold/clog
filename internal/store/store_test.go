@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mkronvold/clog/internal/parser"
 	"github.com/mkronvold/clog/internal/query"
 	_ "modernc.org/sqlite"
 )
@@ -276,7 +277,7 @@ func TestTelemetryWritePreservesImportMetadata(t *testing.T) {
 	if err := db.QueryRow(`SELECT size, mtime, parser_rev FROM imports WHERE path=?`, src).Scan(&size, &mtime, &rev); err != nil {
 		t.Fatal(err)
 	}
-	if rev != 3 {
+	if rev != 4 {
 		t.Fatalf("parser_rev after import %d", rev)
 	}
 	if _, err := db.Exec(`UPDATE sessions SET popmgr_fps_json=?`, `{}`); err != nil {
@@ -337,5 +338,226 @@ func TestTelemetryWritePreservesImportMetadata(t *testing.T) {
 	}
 	if got.PopMgrFPS.Samples == 0 {
 		t.Fatal("reimport left popmgr_fps empty")
+	}
+}
+
+func TestContractPnLPersistsAcrossReopen(t *testing.T) {
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "clog.db")
+	st, err := Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ImportPath(st, filepath.Join("..", "..", "testdata", "logs", "backup_build13486822_2026-12-29_101126_9c4e.log")); err != nil {
+		t.Fatal(err)
+	}
+	sessions, err := st.ListSessions(SessionFilter{})
+	if err != nil || len(sessions) != 1 || len(sessions[0].Missions) == 0 {
+		t.Fatalf("sessions %+v err %v", sessions, err)
+	}
+	id := sessions[0].Missions[0].ID
+	sid := sessions[0].ID
+	cost := int64(15000)
+	if _, err := st.db.Exec(`UPDATE missions SET contract_cost_auec=?, cost_source=? WHERE session_id=? AND mission_id=?`, cost, "api", sid, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.AddContractPnL(id, "cost"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	st, err = Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	picks, err := st.ContractPicks()
+	if err != nil || !picks[id+"\x00cost"] {
+		t.Fatalf("pick lost %+v %v", picks, err)
+	}
+	sessions, err = st.ListSessions(SessionFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sessions = AttachContractPnL(sessions, picks)
+	found := false
+	for _, tr := range sessions[0].Trades {
+		if tr.Virtual && tr.MissionID == id && tr.Kind == "cost" && tr.AUEC == cost {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("virtual cost missing: %+v", sessions[0].Trades)
+	}
+	if err := st.RemoveContractPnL(id, "cost"); err != nil {
+		t.Fatal(err)
+	}
+	picks, err = st.ContractPicks()
+	if err != nil || picks[id+"\x00cost"] {
+		t.Fatalf("pick remained %+v %v", picks, err)
+	}
+}
+
+func TestRecordUECPreservesImportMetadata(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "Game.log")
+	raw, err := os.ReadFile(filepath.Join("..", "..", "testdata", "logs", "Game_24df.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(src, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dbPath := filepath.Join(dir, "clog.db")
+	st, err := Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ImportPath(st, src); err != nil {
+		t.Fatal(err)
+	}
+	sessions, err := st.ListSessions(SessionFilter{})
+	if err != nil || len(sessions) != 1 {
+		t.Fatalf("sessions %+v %v", sessions, err)
+	}
+	sid := sessions[0].ID
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE imports SET parser_rev=2`); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	st, err = Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if err := st.RecordUEC(sid, time.Now().UTC(), 123456); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db, err = sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rev int64
+	if err := db.QueryRow(`SELECT parser_rev FROM imports WHERE path=?`, src).Scan(&rev); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	if rev != 2 {
+		t.Fatalf("uec write stamped parser_rev %d", rev)
+	}
+}
+
+func TestPendingWalletRematchSettlesCost(t *testing.T) {
+	dir := t.TempDir()
+	st, err := Open(filepath.Join(dir, "clog.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	accept := time.Date(2026, 12, 30, 4, 0, 5, 0, time.UTC)
+	sess := &parser.Session{
+		ID: "sess-wallet", StartedAt: accept.Add(-time.Minute), EndedAt: accept.Add(time.Minute),
+		Missions: []parser.Mission{{
+			ID: "m-wallet", Title: "Salvage", Status: "accepted", AcceptedAt: accept, CostSource: "no api", PayoutSource: "no api",
+		}},
+		WalletMoves: []parser.WalletMove{{At: accept, Kind: "accept", MissionID: "m-wallet"}},
+	}
+	if err := st.UpsertSession(sess); err != nil {
+		t.Fatal(err)
+	}
+	for _, sample := range []struct {
+		sec int
+		bal int64
+	}{{4, 100000}, {6, 85000}, {15, 85000}, {20, 85000}} {
+		at := time.Date(2026, 12, 30, 4, 0, sample.sec, 0, time.UTC)
+		if err := st.RecordUEC(sess.ID, at, sample.bal); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := st.GetSession(sess.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Missions) != 1 || got.Missions[0].ContractCostAUEC == nil || *got.Missions[0].ContractCostAUEC != 15000 {
+		t.Fatalf("cost %+v", got.Missions)
+	}
+	if got.Missions[0].CostSource != "api" {
+		t.Fatalf("source %s", got.Missions[0].CostSource)
+	}
+}
+
+func TestCrossSessionContractCostUsesAcceptance(t *testing.T) {
+	dir := t.TempDir()
+	st, err := Open(filepath.Join(dir, "clog.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	accept := time.Date(2026, 12, 30, 4, 0, 0, 0, time.UTC)
+	done := accept.Add(2 * time.Hour)
+	first := &parser.Session{
+		ID: "sess-accept", StartedAt: accept, EndedAt: accept.Add(time.Hour),
+		Missions: []parser.Mission{{ID: "m-cross", Title: "Cross haul", Status: "accepted", AcceptedAt: accept}},
+	}
+	second := &parser.Session{
+		ID: "sess-done", StartedAt: done, EndedAt: done.Add(time.Minute),
+		Missions: []parser.Mission{{ID: "m-cross", Title: "m-cross", Status: "completed", EndedAt: done}},
+	}
+	if err := st.UpsertSession(first); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpsertSession(second); err != nil {
+		t.Fatal(err)
+	}
+	cost := int64(15000)
+	payout := int64(40000)
+	if _, err := st.db.Exec(`UPDATE missions SET contract_cost_auec=?, cost_source='api' WHERE session_id=? AND mission_id=?`, cost, first.ID, "m-cross"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.db.Exec(`UPDATE missions SET payout_auec=?, payout_source='log' WHERE session_id=? AND mission_id=?`, payout, second.ID, "m-cross"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.AddContractPnL("m-cross", "cost"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.AddContractPnL("m-cross", "payout"); err != nil {
+		t.Fatal(err)
+	}
+	sessions, err := st.ListSessions(SessionFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	picks, err := st.ContractPicks()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sessions = AttachContractPnL(sessions, picks)
+	var costSess, paySess string
+	for _, s := range sessions {
+		for _, tr := range s.Trades {
+			if tr.Virtual && tr.Kind == "cost" {
+				costSess = s.ID
+			}
+			if tr.Virtual && tr.Kind == "payout" {
+				paySess = s.ID
+			}
+		}
+	}
+	if costSess != first.ID {
+		t.Fatalf("cost attached to %s", costSess)
+	}
+	if paySess != second.ID {
+		t.Fatalf("payout attached to %s", paySess)
 	}
 }

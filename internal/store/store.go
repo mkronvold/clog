@@ -142,12 +142,44 @@ CREATE INDEX IF NOT EXISTS idx_missions_session ON missions(session_id);
 	s.addColumn("imports", "mtime", "INTEGER")
 	s.addColumn("imports", "byte_offset", "INTEGER")
 	s.addColumn("imports", "parser_rev", "INTEGER")
-	return nil
+	s.addColumn("missions", "contract_cost_auec", "INTEGER")
+	s.addColumn("missions", "payout_auec", "INTEGER")
+	s.addColumn("missions", "net_auec", "INTEGER")
+	s.addColumn("missions", "cost_source", "TEXT")
+	s.addColumn("missions", "payout_source", "TEXT")
+	s.addColumn("missions", "payout_api_auec", "INTEGER")
+	s.addColumn("missions", "payout_mismatch", "INTEGER")
+	_, err = s.db.Exec(`
+CREATE TABLE IF NOT EXISTS uec_samples (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  session_id TEXT,
+  at TEXT,
+  balance INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_uec_session ON uec_samples(session_id, at);
+CREATE TABLE IF NOT EXISTS wallet_moves (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  session_id TEXT,
+  at TEXT,
+  kind TEXT,
+  mission_id TEXT,
+  delta INTEGER,
+  known INTEGER,
+  award INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_wallet_session ON wallet_moves(session_id, at);
+CREATE TABLE IF NOT EXISTS contract_pnl (
+  mission_id TEXT,
+  kind TEXT,
+  added_at TEXT,
+  PRIMARY KEY (mission_id, kind)
+);`)
+	return err
 }
 
 // parserRev bumps when stored session/shard fields change in a way that
 // requires reparsing unchanged log files (for example shard server FPS).
-const parserRev = 3
+const parserRev = 4
 
 func (s *Store) addColumn(table, col, typ string) {
 	_, _ = s.db.Exec("ALTER TABLE " + table + " ADD COLUMN " + col + " " + typ)
@@ -186,7 +218,7 @@ func (s *Store) upsertSession(sess *parser.Session, recompute, stampImport bool)
 	if err != nil {
 		return err
 	}
-	for _, table := range []string{"shards", "disconnects", "trades", "missions", "awards"} {
+	for _, table := range []string{"shards", "disconnects", "trades", "missions", "awards", "wallet_moves"} {
 		if _, err := tx.Exec("DELETE FROM "+table+" WHERE session_id=?", sess.ID); err != nil {
 			return err
 		}
@@ -229,6 +261,12 @@ func (s *Store) upsertSession(sess *parser.Session, recompute, stampImport bool)
 			return err
 		}
 	}
+	for _, mv := range sess.WalletMoves {
+		if _, err := tx.Exec(`INSERT INTO wallet_moves (session_id, at, kind, mission_id, delta, known, award) VALUES (?,?,?,?,?,?,?)`,
+			sess.ID, fmtTime(mv.At), mv.Kind, mv.MissionID, mv.Delta, boolToInt(mv.Known), mv.Award); err != nil {
+			return err
+		}
+	}
 	// Import metadata advances only after a parser-driven write. Telemetry
 	// updates must leave size, mtime, and parser_rev alone so ImportPath still
 	// reparses logs whose stored fields are behind the current parser.
@@ -242,6 +280,9 @@ func (s *Store) upsertSession(sess *parser.Session, recompute, stampImport bool)
 		}
 	}
 	if err := tx.Commit(); err != nil {
+		return err
+	}
+	if err := s.ApplyWallet(sess.ID); err != nil {
 		return err
 	}
 	if recompute {
@@ -533,14 +574,20 @@ func (s *Store) loadChildren(sess *parser.Session) error {
 	}
 	rows.Close()
 
-	rows, err = s.db.Query(`SELECT mission_id, title_raw, title, status, accepted_at, ended_at, reward_auec, xp FROM missions WHERE session_id=? ORDER BY accepted_at`, sess.ID)
+	rows, err = s.db.Query(`SELECT mission_id, title_raw, title, status, accepted_at, ended_at, reward_auec, xp,
+		contract_cost_auec, payout_auec, net_auec, cost_source, payout_source, payout_api_auec, payout_mismatch
+		FROM missions WHERE session_id=? ORDER BY accepted_at`, sess.ID)
 	if err != nil {
 		return err
 	}
 	for rows.Next() {
 		var m parser.Mission
 		var acc, end sql.NullString
-		if err := rows.Scan(&m.ID, &m.TitleRaw, &m.Title, &m.Status, &acc, &end, &m.RewardAUEC, &m.XP); err != nil {
+		var cost, payout, net, api sql.NullInt64
+		var costSrc, paySrc sql.NullString
+		var mismatch sql.NullInt64
+		if err := rows.Scan(&m.ID, &m.TitleRaw, &m.Title, &m.Status, &acc, &end, &m.RewardAUEC, &m.XP,
+			&cost, &payout, &net, &costSrc, &paySrc, &api, &mismatch); err != nil {
 			rows.Close()
 			return err
 		}
@@ -549,6 +596,31 @@ func (s *Store) loadChildren(sess *parser.Session) error {
 		if m.Status == "deactivate" {
 			m.Status = "deactivated"
 		}
+		if cost.Valid {
+			v := cost.Int64
+			m.ContractCostAUEC = &v
+		}
+		if payout.Valid {
+			v := payout.Int64
+			m.PayoutAUEC = &v
+		}
+		if net.Valid {
+			v := net.Int64
+			m.NetAUEC = &v
+		}
+		m.CostSource = costSrc.String
+		if m.CostSource == "" {
+			m.CostSource = "no api"
+		}
+		m.PayoutSource = paySrc.String
+		if m.PayoutSource == "" {
+			m.PayoutSource = "no api"
+		}
+		if api.Valid {
+			v := api.Int64
+			m.PayoutAPIAUEC = &v
+		}
+		m.PayoutMismatch = mismatch.Int64 == 1
 		sess.Missions = append(sess.Missions, m)
 	}
 	rows.Close()
@@ -566,6 +638,24 @@ func (s *Store) loadChildren(sess *parser.Session) error {
 		}
 		a.At = parseTime(at.String)
 		sess.Awards = append(sess.Awards, a)
+	}
+	rows.Close()
+
+	rows, err = s.db.Query(`SELECT at, kind, mission_id, delta, known, award FROM wallet_moves WHERE session_id=? ORDER BY at, id`, sess.ID)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var mv parser.WalletMove
+		var at sql.NullString
+		var known int
+		if err := rows.Scan(&at, &mv.Kind, &mv.MissionID, &mv.Delta, &known, &mv.Award); err != nil {
+			rows.Close()
+			return err
+		}
+		mv.At = parseTime(at.String)
+		mv.Known = known == 1
+		sess.WalletMoves = append(sess.WalletMoves, mv)
 	}
 	rows.Close()
 	return nil

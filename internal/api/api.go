@@ -105,7 +105,43 @@ func Handler(a *app.App) http.Handler {
 			http.Error(w, err.Error(), 400)
 			return
 		}
-		writeJSON(w, query.Missions(list, r.URL.Query().Get("status")))
+		rows := query.Missions(list, r.URL.Query().Get("status"))
+		if picks, err := a.Store.ContractPicks(); err == nil {
+			query.MarkMissionPicks(rows, picks)
+		}
+		if col := r.URL.Query().Get("sort"); col != "" {
+			query.SortMissions(rows, col, r.URL.Query().Get("desc") == "1")
+		}
+		writeJSON(w, rows)
+	})
+	mux.HandleFunc("/api/contracts", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "POST only", 405)
+			return
+		}
+		if !guardMutation(w, r) {
+			return
+		}
+		var body struct {
+			MissionID string `json:"mission_id"`
+			Kind      string `json:"kind"`
+			Add       bool   `json:"add"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		var err error
+		if body.Add {
+			err = a.Store.AddContractPnL(body.MissionID, body.Kind)
+		} else {
+			err = a.Store.RemoveContractPnL(body.MissionID, body.Kind)
+		}
+		if err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		writeJSON(w, map[string]any{"ok": true})
 	})
 	mux.HandleFunc("/api/servers", func(w http.ResponseWriter, r *http.Request) {
 		list, err := sessionsFromReq(a, r)

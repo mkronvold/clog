@@ -175,6 +175,12 @@ func interesting(msg string) bool {
 		strings.Contains(msg, "Channel Disconnected"),
 		strings.Contains(msg, "SendCommodityBuyRequest"),
 		strings.Contains(msg, "SendCommoditySellRequest"),
+		strings.Contains(msg, "CommodityTransactionResponse"),
+		strings.Contains(msg, "ShopBuyRequest"),
+		strings.Contains(msg, "ClConfirmTransactionModal"),
+		strings.Contains(msg, "Insurance"),
+		strings.Contains(msg, "insurance claim"),
+		strings.Contains(msg, "Contract Complete"),
 		strings.Contains(msg, "RequestLocationInventory"),
 		strings.Contains(msg, "Added notification"),
 		strings.Contains(msg, "EndMission"),
@@ -245,6 +251,16 @@ func (b *Builder) Finish() *Session {
 	s.Missions = make([]Mission, 0, len(b.order))
 	for _, id := range b.order {
 		if m, ok := b.missions[id]; ok {
+			if m.CostSource == "" {
+				m.CostSource = "no api"
+			}
+			if m.RewardAUEC > 0 {
+				n := m.RewardAUEC
+				m.PayoutAUEC = &n
+				m.PayoutSource = "log"
+			} else if m.PayoutSource == "" {
+				m.PayoutSource = "no api"
+			}
 			s.Missions = append(s.Missions, *m)
 		}
 	}
@@ -425,32 +441,37 @@ func (b *Builder) parseMsg(ts time.Time, msg string) {
 		cscu, _ := strconv.ParseFloat(m[4], 64)
 		price, _ := strconv.ParseFloat(m[2], 64)
 		guid := m[3]
+		auec := int64(price + 0.5)
 		s.Trades = append(s.Trades, Trade{
 			At:        ts,
 			Side:      "buy",
 			Commodity: CommodityName(guid),
 			GUID:      guid,
 			SCU:       cscu / 100.0,
-			AUEC:      int64(price + 0.5),
+			AUEC:      auec,
 			Shop:      m[1],
 			Location:  PrettyShop(m[1], b.lastLocation),
 		})
+		s.WalletMoves = append(s.WalletMoves, WalletMove{At: ts, Kind: "trade", Delta: -auec, Known: true})
 	}
 	if m := reSell.FindStringSubmatch(msg); m != nil {
 		qty, _ := strconv.ParseFloat(m[4], 64)
 		amount, _ := strconv.ParseFloat(m[2], 64)
 		guid := m[3]
+		auec := int64(amount + 0.5)
 		s.Trades = append(s.Trades, Trade{
 			At:        ts,
 			Side:      "sell",
 			Commodity: CommodityName(guid),
 			GUID:      guid,
 			SCU:       qty,
-			AUEC:      int64(amount + 0.5),
+			AUEC:      auec,
 			Shop:      m[1],
 			Location:  PrettyShop(m[1], b.lastLocation),
 		})
+		s.WalletMoves = append(s.WalletMoves, WalletMove{At: ts, Kind: "trade", Delta: auec, Known: true})
 	}
+	b.noteShopOrInsurance(ts, msg)
 
 	if m := reNotify.FindStringSubmatch(msg); m != nil {
 		text := strings.TrimSpace(m[1])
@@ -460,9 +481,14 @@ func (b *Builder) parseMsg(ts time.Time, msg string) {
 			titleRaw = strings.TrimSuffix(titleRaw, ":")
 			titleRaw = strings.TrimSpace(titleRaw)
 			b.acceptMission(ts, missionID, titleRaw)
+		} else if strings.HasPrefix(text, "Contract Complete") {
+			if missionID != "" && missionID != "00000000-0000-0000-0000-000000000000" {
+				b.endMission(ts, missionID, "completed")
+			}
 		} else if am := reAward.FindStringSubmatch(text); am != nil {
 			auec := int64(atoi(am[1]))
 			aw := Award{At: ts, AUEC: auec}
+			s.WalletMoves = append(s.WalletMoves, WalletMove{At: ts, Kind: "award", Award: auec, Known: true, Delta: auec})
 			// Attach to the most recently completed mission without a reward.
 			for i := len(b.order) - 1; i >= 0; i-- {
 				ms := b.missions[b.order[i]]
@@ -471,6 +497,9 @@ func (b *Builder) parseMsg(ts time.Time, msg string) {
 					aw.MissionID = ms.ID
 					break
 				}
+			}
+			if n := len(s.WalletMoves); n > 0 && s.WalletMoves[n-1].Kind == "award" {
+				s.WalletMoves[n-1].MissionID = aw.MissionID
 			}
 			s.Awards = append(s.Awards, aw)
 		} else if missionID != "" && missionID != "00000000-0000-0000-0000-000000000000" {
@@ -642,14 +671,17 @@ func (b *Builder) acceptMission(ts time.Time, id, titleRaw string) {
 		xp = atoi(m[1])
 	}
 	b.missions[id] = &Mission{
-		ID:         id,
-		TitleRaw:   titleRaw,
-		Title:      StripMarkup(titleRaw),
-		Status:     "accepted",
-		AcceptedAt: ts,
-		XP:         xp,
+		ID:           id,
+		TitleRaw:     titleRaw,
+		Title:        StripMarkup(titleRaw),
+		Status:       "accepted",
+		AcceptedAt:   ts,
+		XP:           xp,
+		CostSource:   "no api",
+		PayoutSource: "no api",
 	}
 	b.order = append(b.order, id)
+	b.sess.WalletMoves = append(b.sess.WalletMoves, WalletMove{At: ts, Kind: "accept", MissionID: id})
 }
 
 func (b *Builder) endMission(ts time.Time, id, status string) {
@@ -665,6 +697,48 @@ func (b *Builder) endMission(ts time.Time, id, status string) {
 	}
 	m.Status = status
 	m.EndedAt = ts
+	if status == "completed" {
+		b.sess.WalletMoves = append(b.sess.WalletMoves, WalletMove{At: ts, Kind: "complete", MissionID: id})
+	}
+}
+
+func (b *Builder) noteShopOrInsurance(ts time.Time, msg string) {
+	kind := ""
+	switch {
+	case strings.Contains(msg, "SendCommodityBuyRequest") || strings.Contains(msg, "SendCommoditySellRequest"):
+		return
+	case strings.Contains(msg, "Insurance") || strings.Contains(strings.ToLower(msg), "insurance claim"):
+		kind = "insurance"
+	case strings.Contains(msg, "CommodityTransactionResponse"),
+		strings.Contains(msg, "ShopBuyRequest"),
+		strings.Contains(msg, "ClConfirmTransactionModal"):
+		kind = "shop"
+	default:
+		return
+	}
+	move := WalletMove{At: ts, Kind: kind}
+	if amt, ok := shopAmount(msg); ok {
+		move.Known = true
+		move.Delta = -amt
+		if strings.Contains(strings.ToLower(msg), "sell") {
+			move.Delta = amt
+		}
+	}
+	b.sess.WalletMoves = append(b.sess.WalletMoves, move)
+}
+
+var reShopAmount = regexp.MustCompile(`(?:price|amount|aUEC)\[([0-9.]+)\]`)
+
+func shopAmount(msg string) (int64, bool) {
+	m := reShopAmount.FindStringSubmatch(msg)
+	if m == nil {
+		return 0, false
+	}
+	v, err := strconv.ParseFloat(m[1], 64)
+	if err != nil {
+		return 0, false
+	}
+	return int64(v + 0.5), true
 }
 
 func splitLine(raw string) (time.Time, string, bool) {
