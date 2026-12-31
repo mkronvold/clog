@@ -209,6 +209,14 @@ func (d *Desktop) GetMissions(status string) (any, error) {
 	return rows, nil
 }
 
+func (d *Desktop) SetManualCost(missionID string, amount int64) error {
+	return d.app.Store.SetManualCost(missionID, amount)
+}
+
+func (d *Desktop) ClearManualCost(missionID string) error {
+	return d.app.Store.ClearManualCost(missionID)
+}
+
 func (d *Desktop) SetContractPnL(missionID, kind string, add bool) error {
 	if add {
 		return d.app.Store.AddContractPnL(missionID, kind)

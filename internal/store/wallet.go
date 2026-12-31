@@ -85,6 +85,9 @@ func (s *Store) rematch(sessionID string, prev, latest time.Time, pendingOnly bo
 	for i := range todo {
 		m := todo[i]
 		applyMissionMatch(&m, samples, moves)
+		if err := s.overlayManual(&m); err != nil {
+			return err
+		}
 		if err := s.saveMissionMoney(sessionID, &m); err != nil {
 			return err
 		}
@@ -103,7 +106,7 @@ func costPending(m parser.Mission, prev, latest time.Time) bool {
 	if m.AcceptedAt.IsZero() {
 		return false
 	}
-	if m.CostSource == "api" || m.CostSource == "ambiguous" {
+	if m.CostSource == "api" || m.CostSource == "ambiguous" || m.CostSource == "manual" {
 		return false
 	}
 	end := wallet.WindowEnd(m.AcceptedAt, wallet.SettleWindow)
@@ -271,7 +274,7 @@ func (s *Store) AddContractPnL(missionID, kind string) error {
 	if err != nil {
 		return err
 	}
-	if kind == "cost" && (m.ContractCostAUEC == nil || m.CostSource == "ambiguous" || m.CostSource == "no api") {
+	if kind == "cost" && (m.ContractCostAUEC == nil || m.CostSource == "ambiguous" || m.CostSource == "no api" || m.CostSource == "") {
 		return fmt.Errorf("mission %s has no known contract cost", missionID)
 	}
 	if kind == "payout" && (m.PayoutAUEC == nil || m.PayoutSource == "ambiguous" || m.PayoutSource == "no api") {
@@ -390,6 +393,76 @@ func AttachContractPnL(sessions []parser.Session, picks map[string]bool) []parse
 		})
 	}
 	return sessions
+}
+
+func (s *Store) overlayManual(m *parser.Mission) error {
+	var amount int64
+	err := s.db.QueryRow(`SELECT amount FROM manual_costs WHERE mission_id=?`, m.ID).Scan(&amount)
+	if err == sql.ErrNoRows {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	m.ContractCostAUEC = &amount
+	m.CostSource = "manual"
+	m.NetAUEC = nil
+	if m.PayoutAUEC != nil {
+		n := *m.PayoutAUEC - amount
+		m.NetAUEC = &n
+	}
+	return nil
+}
+
+// SetManualCost stores a user-entered contract cost on the acceptance row.
+// A later wallet rematch does not replace it.
+func (s *Store) SetManualCost(missionID string, amount int64) error {
+	if missionID == "" {
+		return fmt.Errorf("mission id is required")
+	}
+	if amount < 0 {
+		return fmt.Errorf("amount must be zero or more")
+	}
+	m, sid, err := s.findMission(missionID, "cost")
+	if err != nil {
+		return err
+	}
+	if _, err := s.db.Exec(`INSERT INTO manual_costs (mission_id, amount, updated_at) VALUES (?,?,?)
+		ON CONFLICT(mission_id) DO UPDATE SET amount=excluded.amount, updated_at=excluded.updated_at`,
+		missionID, amount, time.Now().UTC().Format(time.RFC3339)); err != nil {
+		return err
+	}
+	m.ContractCostAUEC = &amount
+	m.CostSource = "manual"
+	m.NetAUEC = nil
+	if m.PayoutAUEC != nil {
+		n := *m.PayoutAUEC - amount
+		m.NetAUEC = &n
+	}
+	return s.saveMissionMoney(sid, &m)
+}
+
+// ClearManualCost removes a manual cost and restores the matched or unknown value.
+// If that cost was in trade P&L and the restored value is unknown, the P&L entry is removed.
+func (s *Store) ClearManualCost(missionID string) error {
+	if _, err := s.db.Exec(`DELETE FROM manual_costs WHERE mission_id=?`, missionID); err != nil {
+		return err
+	}
+	_, sid, err := s.findMission(missionID, "cost")
+	if err != nil {
+		return err
+	}
+	if err := s.ApplyWallet(sid); err != nil {
+		return err
+	}
+	m, _, err := s.findMission(missionID, "cost")
+	if err != nil {
+		return err
+	}
+	if m.ContractCostAUEC == nil || m.CostSource == "ambiguous" || m.CostSource == "no api" || m.CostSource == "" {
+		return s.RemoveContractPnL(missionID, "cost")
+	}
+	return nil
 }
 
 func splitPick(key string) (string, string, bool) {

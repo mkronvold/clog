@@ -173,6 +173,11 @@ CREATE TABLE IF NOT EXISTS contract_pnl (
   kind TEXT,
   added_at TEXT,
   PRIMARY KEY (mission_id, kind)
+);
+CREATE TABLE IF NOT EXISTS manual_costs (
+  mission_id TEXT PRIMARY KEY,
+  amount INTEGER NOT NULL,
+  updated_at TEXT
 );`)
 	return err
 }

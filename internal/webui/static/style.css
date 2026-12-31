@@ -135,6 +135,15 @@ th.sortable .sort-btn {
   cursor: pointer; text-align: inherit;
 }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
+.cost-edit {
+  background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer;
+  text-decoration: underline dotted;
+}
+.cost-editor { display: inline-flex; align-items: center; gap: 4px; }
+.cost-input {
+  width: 7.5rem; background: var(--bg3); color: var(--text); border: 1px solid var(--line);
+  border-radius: 6px; padding: 3px 6px; font: inherit;
+}
 .profit { color: var(--accent2); }
 .loss { color: var(--bad); }
 

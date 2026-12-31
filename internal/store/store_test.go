@@ -561,3 +561,123 @@ func TestCrossSessionContractCostUsesAcceptance(t *testing.T) {
 		t.Fatalf("payout attached to %s", paySess)
 	}
 }
+
+func TestManualCostSurvivesReparseAndUpdatesPnL(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "Game.log")
+	raw, err := os.ReadFile(filepath.Join("..", "..", "testdata", "logs", "backup_build13486822_2026-12-29_101126_9c4e.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(src, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dbPath := filepath.Join(dir, "clog.db")
+	st, err := Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ImportPath(st, src); err != nil {
+		t.Fatal(err)
+	}
+	sessions, err := st.ListSessions(SessionFilter{})
+	if err != nil || len(sessions) != 1 || len(sessions[0].Missions) == 0 {
+		t.Fatalf("sessions %+v %v", sessions, err)
+	}
+	id := sessions[0].Missions[0].ID
+	sid := sessions[0].ID
+	if err := st.SetManualCost(id, 15000); err != nil {
+		t.Fatal(err)
+	}
+	got, err := st.GetSession(sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := missionByID(got, id)
+	if m.ContractCostAUEC == nil || *m.ContractCostAUEC != 15000 || m.CostSource != "manual" {
+		t.Fatalf("manual %+v", m)
+	}
+	if err := st.AddContractPnL(id, "cost"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetManualCost(id, 18000); err != nil {
+		t.Fatal(err)
+	}
+	// A later rematch must not replace the manual amount.
+	if _, err := st.db.Exec(`UPDATE missions SET contract_cost_auec=999, cost_source='api' WHERE session_id=? AND mission_id=?`, sid, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.ApplyWallet(sid); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	st, err = Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.db.Exec(`UPDATE imports SET parser_rev=1`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ImportPath(st, src); err != nil {
+		t.Fatal(err)
+	}
+	got, err = st.GetSession(sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m = missionByID(got, id)
+	if m.ContractCostAUEC == nil || *m.ContractCostAUEC != 18000 || m.CostSource != "manual" {
+		t.Fatalf("reparse lost manual cost %+v", m)
+	}
+	picks, err := st.ContractPicks()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sessions, err = st.ListSessions(SessionFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sessions = AttachContractPnL(sessions, picks)
+	found := false
+	for _, tr := range sessions[0].Trades {
+		if tr.Virtual && tr.MissionID == id && tr.Kind == "cost" && tr.AUEC == 18000 {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("pnl entry not updated: %+v", sessions[0].Trades)
+	}
+	if err := st.ClearManualCost(id); err != nil {
+		t.Fatal(err)
+	}
+	got, err = st.GetSession(sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m = missionByID(got, id)
+	if m.CostSource == "manual" {
+		t.Fatalf("clear left manual %+v", m)
+	}
+	picks, err = st.ContractPicks()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if picks[id+"\x00cost"] {
+		t.Fatal("clear left the P&L entry")
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func missionByID(sess *parser.Session, id string) parser.Mission {
+	for _, m := range sess.Missions {
+		if m.ID == id {
+			return m
+		}
+	}
+	return parser.Mission{}
+}
