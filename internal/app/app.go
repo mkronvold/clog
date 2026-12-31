@@ -167,6 +167,7 @@ func (a *App) startFPS() {
 		t := time.NewTicker(time.Second)
 		defer t.Stop()
 		n := 0
+		lastUEC := ""
 		for {
 			select {
 			case <-stop:
@@ -178,8 +179,9 @@ func (a *App) startFPS() {
 				if err != nil || sess == nil {
 					continue
 				}
-				if snap.HasUEC {
-					_ = a.Store.RecordUEC(sess.ID, time.Now().UTC(), snap.UEC)
+				if at, key, ok := uecObservation(snap, lastUEC); ok {
+					lastUEC = key
+					_ = a.Store.RecordUEC(sess.ID, at, snap.UEC)
 				}
 				if n%8 != 0 {
 					continue
@@ -195,6 +197,22 @@ func (a *App) startFPS() {
 			}
 		}
 	}()
+}
+
+// uecObservation returns the snapshot's own observation time the first time that
+// frame is seen. A stalled stream keeps the same UpdatedAt, so it is not recorded again.
+func uecObservation(snap telemetry.Snapshot, last string) (time.Time, string, bool) {
+	if !snap.HasUEC || snap.UpdatedAt == "" || snap.UpdatedAt == last {
+		return time.Time{}, last, false
+	}
+	at, err := time.Parse(time.RFC3339Nano, snap.UpdatedAt)
+	if err != nil {
+		at, err = time.Parse(time.RFC3339, snap.UpdatedAt)
+	}
+	if err != nil {
+		return time.Time{}, last, false
+	}
+	return at.UTC(), snap.UpdatedAt, true
 }
 
 func (a *App) stopFPS() {

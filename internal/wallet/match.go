@@ -7,6 +7,10 @@ import "time"
 // wallet to move. Tests pass this explicitly; production uses this default.
 const SettleWindow = 10 * time.Second
 
+// BaselineMaxAge is the oldest pre-event sample that still counts as continuous
+// telemetry. A larger gap means the wallet before the event is unknown.
+const BaselineMaxAge = 3 * time.Second
+
 // Sample is one persisted uec_balance reading.
 type Sample struct {
 	At      time.Time
@@ -38,22 +42,21 @@ func noAPI() Outcome { return Outcome{Source: "no api"} }
 func ambiguous() Outcome { return Outcome{Source: "ambiguous"} }
 
 // MatchCost attributes a contract accept to a wallet drop inside the settle window.
-// now is the latest observation time; a window that has not closed stays empty.
 func MatchCost(samples []Sample, at time.Time, missionID string, moves []Move, window time.Duration, now time.Time) Outcome {
-	return match(samples, at, missionID, moves, window, now, false, 0, false)
+	return match(samples, at, missionID, moves, window, false, 0, false)
 }
 
 // MatchPayout attributes a completion to a wallet rise. An Awarded amount in the
 // window wins over the API delta; a disagreement is kept on the log value.
 func MatchPayout(samples []Sample, at time.Time, missionID string, moves []Move, window time.Duration, now time.Time, award int64, hasAward bool) Outcome {
-	return match(samples, at, missionID, moves, window, now, true, award, hasAward)
+	return match(samples, at, missionID, moves, window, true, award, hasAward)
 }
 
-func match(samples []Sample, at time.Time, missionID string, moves []Move, window time.Duration, now time.Time, payout bool, award int64, hasAward bool) Outcome {
+func match(samples []Sample, at time.Time, missionID string, moves []Move, window time.Duration, payout bool, award int64, hasAward bool) Outcome {
 	if window <= 0 {
 		window = SettleWindow
 	}
-	api := apiDelta(samples, at, missionID, moves, window, now, payout)
+	api := apiDelta(samples, at, missionID, moves, window, payout)
 	if payout && hasAward {
 		out := Outcome{Amount: i64(award), Source: "log"}
 		if api.Source == "api" && api.Amount != nil {
@@ -67,7 +70,7 @@ func match(samples []Sample, at time.Time, missionID string, moves []Move, windo
 	return api
 }
 
-func apiDelta(samples []Sample, at time.Time, missionID string, moves []Move, window time.Duration, now time.Time, payout bool) Outcome {
+func apiDelta(samples []Sample, at time.Time, missionID string, moves []Move, window time.Duration, payout bool) Outcome {
 	if len(samples) == 0 || at.IsZero() {
 		return noAPI()
 	}
@@ -76,22 +79,20 @@ func apiDelta(samples []Sample, at time.Time, missionID string, moves []Move, wi
 		return noAPI()
 	}
 	end := at.Add(window)
-	adjust, blocked := interferers(moves, at, end, missionID)
+	// Coverage comes only from a sample that reaches the window endpoint.
+	// Wall-clock time is not a substitute for an observation.
+	if !windowCovered(samples, end) {
+		return noAPI()
+	}
+	settled, ok := balanceThrough(samples, at, end, base)
+	if !ok {
+		return noAPI()
+	}
+	adjust, blocked := interferers(moves, at, end, missionID, payout)
 	if blocked {
 		return ambiguous()
 	}
-	changed, sawChange, covered := firstChange(samples, at, end, base)
-	if !sawChange {
-		if now.Before(end) || !covered {
-			return noAPI()
-		}
-		// No drop or rise after subtracting known trades: cost or payout is zero.
-		if adjust != 0 {
-			return ambiguous()
-		}
-		return Outcome{Amount: i64(0), Source: "api"}
-	}
-	observed := changed - base
+	observed := settled - base
 	adjusted := observed - adjust
 	if payout {
 		if adjusted > 0 {
@@ -113,44 +114,54 @@ func apiDelta(samples []Sample, at time.Time, missionID string, moves []Move, wi
 
 func balanceBefore(samples []Sample, at time.Time) (int64, bool) {
 	var bal int64
+	var seen time.Time
 	found := false
 	for _, s := range samples {
 		if s.At.After(at) {
 			break
 		}
 		bal = s.Balance
+		seen = s.At
 		found = true
 	}
-	return bal, found
+	if !found || at.Sub(seen) > BaselineMaxAge {
+		return 0, false
+	}
+	return bal, true
 }
 
-func firstChange(samples []Sample, at, end time.Time, base int64) (changed int64, saw, covered bool) {
+func windowCovered(samples []Sample, end time.Time) bool {
+	for _, s := range samples {
+		if s.At.Before(end) {
+			continue
+		}
+		// The sample must land on the endpoint or shortly after it, not after a later reconnect.
+		if s.At.Sub(end) <= BaselineMaxAge {
+			return true
+		}
+	}
+	return false
+}
+
+// balanceThrough returns the settled balance at the window end: the last sample
+// after the event and at or before end. A later sample only proves coverage.
+func balanceThrough(samples []Sample, at, end time.Time, base int64) (int64, bool) {
+	bal := base
 	for _, s := range samples {
 		if !s.At.After(at) {
 			continue
 		}
 		if s.At.After(end) {
-			covered = true
 			break
 		}
-		covered = true
-		if s.Balance != base {
-			return s.Balance, true, true
-		}
+		bal = s.Balance
 	}
-	// A sample exactly at the window end also covers the window.
-	for _, s := range samples {
-		if s.At.Equal(end) || s.At.After(end) {
-			covered = true
-			break
-		}
-	}
-	return 0, false, covered
+	return bal, true
 }
 
 // interferers returns the signed wallet change to subtract. blocked means an
 // overlapping event has no exact amount, so the delta must not be guessed.
-func interferers(moves []Move, at, end time.Time, missionID string) (adjust int64, blocked bool) {
+func interferers(moves []Move, at, end time.Time, missionID string, payout bool) (adjust int64, blocked bool) {
 	for _, m := range moves {
 		if !m.At.After(at) || m.At.After(end) {
 			continue
@@ -162,8 +173,10 @@ func interferers(moves []Move, at, end time.Time, missionID string) (adjust int6
 			}
 			return 0, true
 		case "award":
-			// Awards are applied by MatchPayout. Inside a cost window they are income
-			// with a known amount and can be subtracted.
+			// The payout's own award is the amount being checked, not an offset.
+			if payout && m.MissionID != "" && m.MissionID == missionID {
+				continue
+			}
 			adjust += m.Award
 		case "trade", "shop", "insurance":
 			if !m.Known {
@@ -173,4 +186,12 @@ func interferers(moves []Move, at, end time.Time, missionID string) (adjust int6
 		}
 	}
 	return adjust, false
+}
+
+// WindowEnd is the settle deadline for an event.
+func WindowEnd(at time.Time, window time.Duration) time.Time {
+	if window <= 0 {
+		window = SettleWindow
+	}
+	return at.Add(window)
 }

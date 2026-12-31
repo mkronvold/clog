@@ -3,11 +3,30 @@ package app
 import (
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/mkronvold/clog/internal/parser"
 	"github.com/mkronvold/clog/internal/store"
 	"github.com/mkronvold/clog/internal/telemetry"
 )
+
+func TestUECObservationRecordsSnapshotOnce(t *testing.T) {
+	snap := telemetry.Snapshot{HasUEC: true, UEC: 50000, UpdatedAt: "2026-12-30T04:00:05Z"}
+	at, key, ok := uecObservation(snap, "")
+	if !ok || key != snap.UpdatedAt || !at.Equal(time.Date(2026, 12, 30, 4, 0, 5, 0, time.UTC)) {
+		t.Fatalf("first observation %v %s %v", at, key, ok)
+	}
+	if _, _, ok := uecObservation(snap, key); ok {
+		t.Fatal("stalled snapshot recorded again")
+	}
+	next := snap
+	next.UpdatedAt = "2026-12-30T04:00:06Z"
+	next.UEC = 49000
+	at, _, ok = uecObservation(next, key)
+	if !ok || !at.Equal(time.Date(2026, 12, 30, 4, 0, 6, 0, time.UTC)) {
+		t.Fatalf("next frame %v %v", at, ok)
+	}
+}
 
 func TestStatusUsesLiveFPSAfterShardSwitch(t *testing.T) {
 	dir := t.TempDir()

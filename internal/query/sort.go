@@ -95,6 +95,9 @@ func SortMissions(rows []MissionRow, column string, desc bool) {
 		if am != bm {
 			return !am && bm
 		}
+		if am && bm {
+			return a.ID < b.ID
+		}
 		cmp := compareMission(a, b, col)
 		if cmp == 0 {
 			return a.ID < b.ID

@@ -9,7 +9,7 @@ import (
 	"github.com/mkronvold/clog/internal/wallet"
 )
 
-// RecordUEC stores one telemetry wallet sample and rematches contract costs and payouts.
+// RecordUEC stores one telemetry wallet sample and rematches only pending contract windows.
 // It does not touch import fingerprints.
 func (s *Store) RecordUEC(sessionID string, at time.Time, balance int64) error {
 	if sessionID == "" {
@@ -18,20 +18,63 @@ func (s *Store) RecordUEC(sessionID string, at time.Time, balance int64) error {
 	if at.IsZero() {
 		at = time.Now().UTC()
 	}
-	if _, err := s.db.Exec(`INSERT INTO uec_samples (session_id, at, balance) VALUES (?,?,?)`,
-		sessionID, fmtTime(at.UTC()), balance); err != nil {
+	at = at.UTC()
+	prev, err := s.latestSampleAt(sessionID)
+	if err != nil {
 		return err
 	}
-	return s.ApplyWallet(sessionID)
+	if _, err := s.db.Exec(`INSERT INTO uec_samples (session_id, at, balance) VALUES (?,?,?)`,
+		sessionID, fmtTime(at), balance); err != nil {
+		return err
+	}
+	return s.rematchPending(sessionID, prev, at)
 }
 
-// ApplyWallet rematches mission cost and payout from stored uec samples and log moves.
+func (s *Store) latestSampleAt(sessionID string) (time.Time, error) {
+	var at sql.NullString
+	err := s.db.QueryRow(`SELECT at FROM uec_samples WHERE session_id=? ORDER BY at DESC, id DESC LIMIT 1`, sessionID).Scan(&at)
+	if err == sql.ErrNoRows {
+		return time.Time{}, nil
+	}
+	if err != nil {
+		return time.Time{}, err
+	}
+	return parseTime(at.String), nil
+}
+
+// ApplyWallet rematches every mission. Used after a parser write, when stored amounts were reset.
 func (s *Store) ApplyWallet(sessionID string) error {
-	sess, err := s.GetSession(sessionID)
-	if err != nil || sess == nil {
+	latest, err := s.latestSampleAt(sessionID)
+	if err != nil {
 		return err
 	}
-	samples, err := s.uecSamples(sessionID)
+	return s.rematch(sessionID, time.Time{}, latest, false)
+}
+
+// rematchPending updates missions whose settle window is still open, or that this sample just closed.
+func (s *Store) rematchPending(sessionID string, prev, latest time.Time) error {
+	return s.rematch(sessionID, prev, latest, true)
+}
+
+func (s *Store) rematch(sessionID string, prev, latest time.Time, pendingOnly bool) error {
+	missions, err := s.missionMoney(sessionID)
+	if err != nil {
+		return err
+	}
+	var todo []parser.Mission
+	for _, m := range missions {
+		if !pendingOnly || missionPending(m, prev, latest) {
+			todo = append(todo, m)
+		}
+	}
+	if len(todo) == 0 {
+		return nil
+	}
+	from, to := sampleRange(todo)
+	var samples []wallet.Sample
+	if !from.IsZero() && !to.IsZero() {
+		samples, err = s.uecSamplesBetween(sessionID, from, to)
+	}
 	if err != nil {
 		return err
 	}
@@ -39,38 +82,121 @@ func (s *Store) ApplyWallet(sessionID string) error {
 	if err != nil {
 		return err
 	}
-	now := time.Now().UTC()
-	if n := len(samples); n > 0 && samples[n-1].At.After(now) {
-		now = samples[n-1].At
-	}
-	for i := range sess.Missions {
-		m := &sess.Missions[i]
-		cost := wallet.MatchCost(samples, m.AcceptedAt, m.ID, moves, wallet.SettleWindow, now)
-		m.ContractCostAUEC = cost.Amount
-		m.CostSource = cost.Source
-		var pay wallet.Outcome
-		if m.Status == "completed" && !m.EndedAt.IsZero() {
-			award := m.RewardAUEC
-			pay = wallet.MatchPayout(samples, m.EndedAt, m.ID, moves, wallet.SettleWindow, now, award, award > 0)
-		} else if m.RewardAUEC > 0 {
-			pay = wallet.Outcome{Amount: ptr(m.RewardAUEC), Source: "log"}
-		} else {
-			pay = wallet.Outcome{Source: "no api"}
-		}
-		m.PayoutAUEC = pay.Amount
-		m.PayoutSource = pay.Source
-		m.PayoutAPIAUEC = pay.APIAmount
-		m.PayoutMismatch = pay.Mismatch
-		m.NetAUEC = nil
-		if m.ContractCostAUEC != nil && m.PayoutAUEC != nil {
-			n := *m.PayoutAUEC - *m.ContractCostAUEC
-			m.NetAUEC = &n
-		}
-		if err := s.saveMissionMoney(sessionID, m); err != nil {
+	for i := range todo {
+		m := todo[i]
+		applyMissionMatch(&m, samples, moves)
+		if err := s.saveMissionMoney(sessionID, &m); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func missionPending(m parser.Mission, prev, latest time.Time) bool {
+	if costPending(m, prev, latest) {
+		return true
+	}
+	return payoutPending(m, prev, latest)
+}
+
+func costPending(m parser.Mission, prev, latest time.Time) bool {
+	if m.AcceptedAt.IsZero() {
+		return false
+	}
+	if m.CostSource == "api" || m.CostSource == "ambiguous" {
+		return false
+	}
+	end := wallet.WindowEnd(m.AcceptedAt, wallet.SettleWindow)
+	if latest.Before(end) {
+		return true
+	}
+	// Rematch once when a sample first reaches the window end.
+	return prev.IsZero() || prev.Before(end)
+}
+
+func payoutPending(m parser.Mission, prev, latest time.Time) bool {
+	if m.Status != "completed" || m.EndedAt.IsZero() {
+		return false
+	}
+	if m.PayoutSource == "log" || m.PayoutSource == "api" || m.PayoutSource == "ambiguous" {
+		return false
+	}
+	end := wallet.WindowEnd(m.EndedAt, wallet.SettleWindow)
+	if latest.Before(end) {
+		return true
+	}
+	return prev.IsZero() || prev.Before(end)
+}
+
+func sampleRange(missions []parser.Mission) (time.Time, time.Time) {
+	var from, to time.Time
+	note := func(at time.Time) {
+		if at.IsZero() {
+			return
+		}
+		start := at.Add(-wallet.BaselineMaxAge)
+		end := wallet.WindowEnd(at, wallet.SettleWindow).Add(wallet.BaselineMaxAge)
+		if from.IsZero() || start.Before(from) {
+			from = start
+		}
+		if to.IsZero() || end.After(to) {
+			to = end
+		}
+	}
+	for _, m := range missions {
+		note(m.AcceptedAt)
+		if m.Status == "completed" {
+			note(m.EndedAt)
+		}
+	}
+	return from, to
+}
+
+func applyMissionMatch(m *parser.Mission, samples []wallet.Sample, moves []wallet.Move) {
+	cost := wallet.MatchCost(samples, m.AcceptedAt, m.ID, moves, wallet.SettleWindow, time.Time{})
+	m.ContractCostAUEC = cost.Amount
+	m.CostSource = cost.Source
+	var pay wallet.Outcome
+	if m.Status == "completed" && !m.EndedAt.IsZero() {
+		award := m.RewardAUEC
+		pay = wallet.MatchPayout(samples, m.EndedAt, m.ID, moves, wallet.SettleWindow, time.Time{}, award, award > 0)
+	} else if m.RewardAUEC > 0 {
+		pay = wallet.Outcome{Amount: ptr(m.RewardAUEC), Source: "log"}
+	} else {
+		pay = wallet.Outcome{Source: "no api"}
+	}
+	m.PayoutAUEC = pay.Amount
+	m.PayoutSource = pay.Source
+	m.PayoutAPIAUEC = pay.APIAmount
+	m.PayoutMismatch = pay.Mismatch
+	m.NetAUEC = nil
+	if m.ContractCostAUEC != nil && m.PayoutAUEC != nil {
+		n := *m.PayoutAUEC - *m.ContractCostAUEC
+		m.NetAUEC = &n
+	}
+}
+
+func (s *Store) missionMoney(sessionID string) ([]parser.Mission, error) {
+	rows, err := s.db.Query(`SELECT mission_id, status, accepted_at, ended_at, reward_auec, cost_source, payout_source
+		FROM missions WHERE session_id=?`, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []parser.Mission
+	for rows.Next() {
+		var m parser.Mission
+		var acc, end, costSrc, paySrc sql.NullString
+		if err := rows.Scan(&m.ID, &m.Status, &acc, &end, &m.RewardAUEC, &costSrc, &paySrc); err != nil {
+			return nil, err
+		}
+		m.AcceptedAt = parseTime(acc.String)
+		m.EndedAt = parseTime(end.String)
+		m.CostSource = costSrc.String
+		m.PayoutSource = paySrc.String
+		out = append(out, m)
+	}
+	return out, rows.Err()
 }
 
 func ptr(v int64) *int64 { return &v }
@@ -90,8 +216,9 @@ func nullInt(v *int64) any {
 	return *v
 }
 
-func (s *Store) uecSamples(sessionID string) ([]wallet.Sample, error) {
-	rows, err := s.db.Query(`SELECT at, balance FROM uec_samples WHERE session_id=? ORDER BY at, id`, sessionID)
+func (s *Store) uecSamplesBetween(sessionID string, from, to time.Time) ([]wallet.Sample, error) {
+	rows, err := s.db.Query(`SELECT at, balance FROM uec_samples WHERE session_id=? AND at>=? AND at<=? ORDER BY at, id`,
+		sessionID, fmtTime(from), fmtTime(to))
 	if err != nil {
 		return nil, err
 	}
@@ -140,7 +267,7 @@ func (s *Store) AddContractPnL(missionID, kind string) error {
 	if kind != "cost" && kind != "payout" {
 		return fmt.Errorf("kind must be cost or payout")
 	}
-	m, _, err := s.findMission(missionID)
+	m, _, err := s.findMission(missionID, kind)
 	if err != nil {
 		return err
 	}
@@ -180,10 +307,17 @@ func (s *Store) ContractPicks() (map[string]bool, error) {
 	return out, rows.Err()
 }
 
-func (s *Store) findMission(missionID string) (parser.Mission, string, error) {
-	row := s.db.QueryRow(`SELECT session_id FROM missions WHERE mission_id=? ORDER BY accepted_at LIMIT 1`, missionID)
+func (s *Store) findMission(missionID, kind string) (parser.Mission, string, error) {
 	var sid string
-	if err := row.Scan(&sid); err != nil {
+	var err error
+	if kind == "payout" {
+		err = s.db.QueryRow(`SELECT session_id FROM missions WHERE mission_id=? AND status='completed' AND ended_at IS NOT NULL AND ended_at != ''
+			ORDER BY ended_at DESC LIMIT 1`, missionID).Scan(&sid)
+	} else {
+		err = s.db.QueryRow(`SELECT session_id FROM missions WHERE mission_id=? AND accepted_at IS NOT NULL AND accepted_at != ''
+			ORDER BY accepted_at ASC LIMIT 1`, missionID).Scan(&sid)
+	}
+	if err != nil {
 		return parser.Mission{}, "", fmt.Errorf("mission %s not found", missionID)
 	}
 	sess, err := s.GetSession(sid)
@@ -209,11 +343,17 @@ func AttachContractPnL(sessions []parser.Session, picks map[string]bool) []parse
 	completed := map[string]loc{}
 	for i, s := range sessions {
 		for _, m := range s.Missions {
-			if _, ok := accepted[m.ID]; !ok {
-				accepted[m.ID] = loc{i, m}
+			if !m.AcceptedAt.IsZero() {
+				prev, ok := accepted[m.ID]
+				if !ok || m.AcceptedAt.Before(prev.m.AcceptedAt) {
+					accepted[m.ID] = loc{i, m}
+				}
 			}
-			if m.Status == "completed" {
-				completed[m.ID] = loc{i, m}
+			if m.Status == "completed" && !m.EndedAt.IsZero() {
+				prev, ok := completed[m.ID]
+				if !ok || m.EndedAt.After(prev.m.EndedAt) {
+					completed[m.ID] = loc{i, m}
+				}
 			}
 		}
 	}

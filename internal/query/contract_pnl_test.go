@@ -89,3 +89,18 @@ func TestSortMissionsMissingLast(t *testing.T) {
 		t.Fatalf("desc %+v", rows)
 	}
 }
+
+func TestSortMissionsBothMissingDoesNotPanic(t *testing.T) {
+	rows := []MissionRow{
+		{Mission: parser.Mission{ID: "b"}},
+		{Mission: parser.Mission{ID: "a"}},
+	}
+	SortMissions(rows, "cost", false)
+	if rows[0].ID != "a" || rows[1].ID != "b" {
+		t.Fatalf("both missing %+v", rows)
+	}
+	SortMissions(rows, "net", true)
+	if rows[0].ID != "a" || rows[1].ID != "b" {
+		t.Fatalf("both missing desc %+v", rows)
+	}
+}

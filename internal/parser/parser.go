@@ -498,6 +498,9 @@ func (b *Builder) parseMsg(ts time.Time, msg string) {
 					break
 				}
 			}
+			if n := len(s.WalletMoves); n > 0 && s.WalletMoves[n-1].Kind == "award" {
+				s.WalletMoves[n-1].MissionID = aw.MissionID
+			}
 			s.Awards = append(s.Awards, aw)
 		} else if missionID != "" && missionID != "00000000-0000-0000-0000-000000000000" {
 			// Completion notifications often repeat the title without the Contract prefix.
