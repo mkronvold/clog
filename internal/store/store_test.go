@@ -1,12 +1,14 @@
 package store
 
 import (
+	"database/sql"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/mkronvold/clog/internal/query"
+	_ "modernc.org/sqlite"
 )
 
 func TestMain(m *testing.M) {
@@ -94,7 +96,7 @@ func TestIncrementalImportSkipsUnchanged(t *testing.T) {
 	}
 }
 
-func TestImportedShardsHaveLogServerFPS(t *testing.T) {
+func TestImportedShardsDoNotTreatLogFPSAsServerFPS(t *testing.T) {
 	dir := t.TempDir()
 	st, err := Open(filepath.Join(dir, "clog.db"))
 	if err != nil {
@@ -108,24 +110,27 @@ func TestImportedShardsHaveLogServerFPS(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	withFPS := 0
+	withPop := 0
 	joins := 0
 	for _, s := range sessions {
+		if s.ServerFPS.Samples != 0 || s.ServerFPS.Source != "no api" {
+			t.Fatalf("session server fps %+v", s.ServerFPS)
+		}
 		for _, sh := range s.Shards {
 			joins++
-			if sh.ServerFPS.Samples > 0 {
-				withFPS++
-				if sh.ServerFPS.Source != "log" && sh.ServerFPS.Source != "telemetry" {
-					t.Fatalf("unexpected fps source %q on %s", sh.ServerFPS.Source, sh.Shard)
-				}
+			if sh.ServerFPS.Samples != 0 || sh.ServerFPS.Source != "no api" {
+				t.Fatalf("log fps stored as server fps on %s: %+v", sh.Shard, sh.ServerFPS)
+			}
+			if sh.PopMgrFPS.Samples > 0 {
+				withPop++
 			}
 		}
 	}
 	if joins == 0 {
 		t.Fatal("no shard joins imported")
 	}
-	if withFPS == 0 {
-		t.Fatal("historical shard joins have no server FPS from backup logs")
+	if withPop == 0 {
+		t.Fatal("historical shard joins have no population manager fps")
 	}
 	for _, s := range sessions {
 		for _, sh := range s.Shards {
@@ -135,6 +140,49 @@ func TestImportedShardsHaveLogServerFPS(t *testing.T) {
 			if sh.DisplayShardName() != "no api" {
 				t.Fatalf("display %s", sh.DisplayShardName())
 			}
+		}
+	}
+}
+
+func TestCachedLogServerFPSIsNotShown(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "clog.db")
+	st, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ImportPath(st, filepath.Join("..", "..", "testdata", "logs", "Game_24df.log")); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE sessions SET server_fps_json=?`, `{"avg":50,"min":48,"max":60,"samples":3,"source":"log"}`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE shards SET server_fps_json=?`, `{"avg":50,"min":48,"max":60,"samples":3,"source":"log"}`); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	st, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	sessions, err := st.ListSessions(SessionFilter{})
+	if err != nil || len(sessions) != 1 {
+		t.Fatalf("sessions %+v err %v", sessions, err)
+	}
+	if sessions[0].ServerFPS.Samples != 0 || sessions[0].ServerFPS.Source != "no api" {
+		t.Fatalf("cached log fps still shown: %+v", sessions[0].ServerFPS)
+	}
+	for _, sh := range sessions[0].Shards {
+		if sh.ServerFPS.Samples != 0 || sh.ServerFPS.Source != "no api" {
+			t.Fatalf("cached shard log fps still shown: %+v", sh.ServerFPS)
 		}
 	}
 }
@@ -169,8 +217,14 @@ func TestTelemetryShardNameAndFrameStats(t *testing.T) {
 	if sh.ShardName != "majestic_galaxy" || sh.ShardNameSource != "telemetry" {
 		t.Fatalf("name %+v", sh)
 	}
-	if sh.ServerFPS.Source != "telemetry" && sh.ServerFPS.Source != "mixed" {
+	if sh.ServerFPS.Source != "telemetry" {
 		t.Fatalf("source %s", sh.ServerFPS.Source)
+	}
+	if sh.ServerFPS.Avg != 51 {
+		t.Fatalf("avg %v", sh.ServerFPS.Avg)
+	}
+	if sh.ServerFPS.Min != 48 || sh.ServerFPS.Max != 54 {
+		t.Fatalf("min/max %+v", sh.ServerFPS)
 	}
 	if sh.ServerFPS.WorstFrameMS != 120 {
 		t.Fatalf("worst %v", sh.ServerFPS.WorstFrameMS)

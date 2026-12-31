@@ -672,19 +672,26 @@ func cmdServers(a *app.App, opts options) int {
 		if s.ShardName != nil && *s.ShardName != "" {
 			name = *s.ShardName
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t%d\t%s\t%s\t%s\n", s.Shard, name, s.RegionShort, s.Joins, parser.FormatDuration(s.TotalSec), fmtFPS(s.ServerFPS), s.ServerFPS.Source)
+		fmt.Fprintf(w, "%s\t%s\t%s\t%d\t%s\t%s\t%s\n", s.Shard, name, s.RegionShort, s.Joins, parser.FormatDuration(s.TotalSec), fmtFPS(s.ServerFPS), fpsSource(s.ServerFPS))
 	}
 	w.Flush()
 	fmt.Println()
 	fmt.Println("Regions")
 	for _, r := range regions {
-		fmt.Printf("  %s  joins %d  %s  server fps %s (%s)\n", r.RegionShort, r.Joins, parser.FormatDuration(r.TotalSec), fmtFPS(r.ServerFPS), r.ServerFPS.Source)
+		fmt.Printf("  %s  joins %d  %s  server fps %s (%s)\n", r.RegionShort, r.Joins, parser.FormatDuration(r.TotalSec), fmtFPS(r.ServerFPS), fpsSource(r.ServerFPS))
 	}
 	return ExitOK
 }
 
+func fpsSource(s parser.FPSStats) string {
+	if s.Samples == 0 || s.Source != "telemetry" {
+		return "no api"
+	}
+	return s.Source
+}
+
 func fmtFPS(s parser.FPSStats) string {
-	if s.Samples == 0 {
+	if s.Samples == 0 || s.Source != "telemetry" {
 		return "—"
 	}
 	out := fmt.Sprintf("%.1f avg / %.1f min (%d)", s.Avg, s.Min, s.Samples)
@@ -713,7 +720,7 @@ func cmdStatus(a *app.App, opts options) int {
 	fmt.Printf("shard_name: %s\n", name)
 	fmt.Printf("last_played: %s\n", st.LastPlayedLocal)
 	fmt.Printf("session_pnl: profit %d  cost %d  sale %d\n", st.SessionPnL.Profit, st.SessionPnL.Cost, st.SessionPnL.Sale)
-	fmt.Printf("server_fps: %s (%s)\n", fmtFPS(st.ServerFPS), st.ServerFPS.Source)
+	fmt.Printf("server_fps: %s (%s)\n", fmtFPS(st.ServerFPS), fpsSource(st.ServerFPS))
 	fmt.Printf("telemetry: %s\n", st.Telemetry.Status)
 	return ExitOK
 }

@@ -133,7 +133,9 @@ CREATE INDEX IF NOT EXISTS idx_missions_session ON missions(session_id);
 		return err
 	}
 	s.addColumn("sessions", "server_fps_json", "TEXT")
+	s.addColumn("sessions", "popmgr_fps_json", "TEXT")
 	s.addColumn("shards", "server_fps_json", "TEXT")
+	s.addColumn("shards", "popmgr_fps_json", "TEXT")
 	s.addColumn("shards", "shard_name", "TEXT")
 	s.addColumn("shards", "shard_name_source", "TEXT")
 	s.addColumn("imports", "size", "INTEGER")
@@ -145,7 +147,7 @@ CREATE INDEX IF NOT EXISTS idx_missions_session ON missions(session_id);
 
 // parserRev bumps when stored session/shard fields change in a way that
 // requires reparsing unchanged log files (for example shard server FPS).
-const parserRev = 2
+const parserRev = 3
 
 func (s *Store) addColumn(table, col, typ string) {
 	_, _ = s.db.Exec("ALTER TABLE " + table + " ADD COLUMN " + col + " " + typ)
@@ -166,20 +168,21 @@ func (s *Store) upsertSession(sess *parser.Session, recompute bool) error {
 	sys, _ := json.Marshal(sess.System)
 	perf, _ := json.Marshal(sess.Perf)
 	sfps, _ := json.Marshal(sess.ServerFPS)
+	pop, _ := json.Marshal(sess.PopMgrFPS)
 	_, err = tx.Exec(`INSERT INTO sessions (
 		id, source_path, source_name, session_uuid, started_at, ended_at, duration_sec, local_offset_sec,
-		build, version, branch, channel, ended, quit_reason, player, system_json, perf_json, server_fps_json
-	) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+		build, version, branch, channel, ended, quit_reason, player, system_json, perf_json, server_fps_json, popmgr_fps_json
+	) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 	ON CONFLICT(id) DO UPDATE SET
 		source_path=excluded.source_path, source_name=excluded.source_name, session_uuid=excluded.session_uuid,
 		started_at=excluded.started_at, ended_at=excluded.ended_at, duration_sec=excluded.duration_sec,
 		local_offset_sec=excluded.local_offset_sec, build=excluded.build, version=excluded.version,
 		branch=excluded.branch, channel=excluded.channel, ended=excluded.ended, quit_reason=excluded.quit_reason,
 		player=excluded.player, system_json=excluded.system_json, perf_json=excluded.perf_json,
-		server_fps_json=excluded.server_fps_json
+		server_fps_json=excluded.server_fps_json, popmgr_fps_json=excluded.popmgr_fps_json
 	`, sess.ID, sess.SourcePath, sess.SourceName, sess.SessionUUID, fmtTime(sess.StartedAt), fmtTime(sess.EndedAt),
 		sess.DurationSec, sess.LocalOffset, sess.Build, sess.Version, sess.Branch, sess.Channel, sess.Ended,
-		sess.QuitReason, sess.Player, string(sys), string(perf), string(sfps))
+		sess.QuitReason, sess.Player, string(sys), string(perf), string(sfps), string(pop))
 	if err != nil {
 		return err
 	}
@@ -190,14 +193,15 @@ func (s *Store) upsertSession(sess *parser.Session, recompute bool) error {
 	}
 	for _, sh := range sess.Shards {
 		shFPS, _ := json.Marshal(sh.ServerFPS)
+		shPop, _ := json.Marshal(sh.PopMgrFPS)
 		nameSource := sh.ShardNameSource
 		if sh.ShardName == "" || nameSource == "" || nameSource == "no api" {
 			nameSource = "no api"
 			sh.ShardName = ""
 		}
-		if _, err := tx.Exec(`INSERT INTO shards (session_id, shard, region, region_name, joined_at, left_at, duration_sec, address, port, again, reuse_count, server_fps_json, shard_name, shard_name_source)
-			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, sess.ID, sh.Shard, sh.Region, sh.RegionName, fmtTime(sh.JoinedAt), fmtTime(sh.LeftAt),
-			sh.DurationSec, sh.Address, sh.Port, boolToInt(sh.Again), 0, string(shFPS), sh.ShardName, nameSource); err != nil {
+		if _, err := tx.Exec(`INSERT INTO shards (session_id, shard, region, region_name, joined_at, left_at, duration_sec, address, port, again, reuse_count, server_fps_json, popmgr_fps_json, shard_name, shard_name_source)
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, sess.ID, sh.Shard, sh.Region, sh.RegionName, fmtTime(sh.JoinedAt), fmtTime(sh.LeftAt),
+			sh.DurationSec, sh.Address, sh.Port, boolToInt(sh.Again), 0, string(shFPS), string(shPop), sh.ShardName, nameSource); err != nil {
 			return err
 		}
 	}
@@ -246,6 +250,9 @@ func (s *Store) mergeTelemetryFPS(sess *parser.Session) {
 	if err != nil || prev == nil {
 		return
 	}
+	if sess.PopMgrFPS.Samples == 0 && prev.PopMgrFPS.Samples > 0 {
+		sess.PopMgrFPS = prev.PopMgrFPS
+	}
 	if keepPrevFPS(prev.ServerFPS, sess.ServerFPS) {
 		sess.ServerFPS = prev.ServerFPS
 	}
@@ -254,6 +261,9 @@ func (s *Store) mergeTelemetryFPS(sess *parser.Session) {
 			if old.Shard == sess.Shards[i].Shard && old.JoinedAt.Equal(sess.Shards[i].JoinedAt) {
 				if keepPrevFPS(old.ServerFPS, sess.Shards[i].ServerFPS) {
 					sess.Shards[i].ServerFPS = old.ServerFPS
+				}
+				if sess.Shards[i].PopMgrFPS.Samples == 0 && old.PopMgrFPS.Samples > 0 {
+					sess.Shards[i].PopMgrFPS = old.PopMgrFPS
 				}
 				if old.ShardName != "" && old.ShardNameSource == "telemetry" {
 					sess.Shards[i].ShardName = old.ShardName
@@ -268,8 +278,8 @@ func (s *Store) mergeTelemetryFPS(sess *parser.Session) {
 // keepPrevFPS preserves stored telemetry stats when a log reparse arrives with
 // only log samples. A newer telemetry write is kept.
 func keepPrevFPS(prev, next parser.FPSStats) bool {
-	prevTele := prev.Source == "telemetry" || prev.Source == "mixed"
-	nextTele := next.Source == "telemetry" || next.Source == "mixed"
+	prevTele := prev.Source == "telemetry"
+	nextTele := next.Source == "telemetry"
 	if !prevTele {
 		return false
 	}
@@ -293,6 +303,7 @@ func (s *Store) RecordTelemetry(sessionID, shard, shardName string, fps, maxFram
 	if err != nil {
 		return err
 	}
+	sess.ServerFPS = telemetryOnlyFPS(sess.ServerFPS)
 	if hasServer && fps > 0 {
 		sess.ServerFPS.AddFrame(fps, maxFrameMS, hitch)
 	}
@@ -305,6 +316,7 @@ func (s *Store) RecordTelemetry(sessionID, shard, shardName string, fps, maxFram
 				sess.Shards[i].ShardName = shardName
 				sess.Shards[i].ShardNameSource = "telemetry"
 			}
+			sess.Shards[i].ServerFPS = telemetryOnlyFPS(sess.Shards[i].ServerFPS)
 			if hasServer && fps > 0 {
 				sess.Shards[i].ServerFPS.AddFrame(fps, maxFrameMS, hitch)
 			}
@@ -360,7 +372,7 @@ type SessionFilter struct {
 
 func (s *Store) ListSessions(f SessionFilter) ([]parser.Session, error) {
 	rows, err := s.db.Query(`SELECT id, source_path, source_name, session_uuid, started_at, ended_at, duration_sec, local_offset_sec,
-		build, version, branch, channel, ended, quit_reason, player, system_json, perf_json, server_fps_json
+		build, version, branch, channel, ended, quit_reason, player, system_json, perf_json, server_fps_json, popmgr_fps_json
 		FROM sessions ORDER BY started_at DESC`)
 	if err != nil {
 		return nil, err
@@ -385,7 +397,7 @@ func (s *Store) ListSessions(f SessionFilter) ([]parser.Session, error) {
 
 func (s *Store) GetSession(id string) (*parser.Session, error) {
 	row := s.db.QueryRow(`SELECT id, source_path, source_name, session_uuid, started_at, ended_at, duration_sec, local_offset_sec,
-		build, version, branch, channel, ended, quit_reason, player, system_json, perf_json, server_fps_json
+		build, version, branch, channel, ended, quit_reason, player, system_json, perf_json, server_fps_json, popmgr_fps_json
 		FROM sessions WHERE id=?`, id)
 	sess, err := scanSession(row)
 	if err != nil {
@@ -399,7 +411,7 @@ func (s *Store) GetSession(id string) (*parser.Session, error) {
 
 func (s *Store) LatestSession() (*parser.Session, error) {
 	row := s.db.QueryRow(`SELECT id, source_path, source_name, session_uuid, started_at, ended_at, duration_sec, local_offset_sec,
-		build, version, branch, channel, ended, quit_reason, player, system_json, perf_json, server_fps_json
+		build, version, branch, channel, ended, quit_reason, player, system_json, perf_json, server_fps_json, popmgr_fps_json
 		FROM sessions ORDER BY started_at DESC LIMIT 1`)
 	sess, err := scanSession(row)
 	if err != nil {
@@ -417,9 +429,9 @@ type scanner interface {
 
 func scanSession(sc scanner) (parser.Session, error) {
 	var sess parser.Session
-	var started, ended, sys, perf, sfps sql.NullString
+	var started, ended, sys, perf, sfps, pop sql.NullString
 	err := sc.Scan(&sess.ID, &sess.SourcePath, &sess.SourceName, &sess.SessionUUID, &started, &ended, &sess.DurationSec, &sess.LocalOffset,
-		&sess.Build, &sess.Version, &sess.Branch, &sess.Channel, &sess.Ended, &sess.QuitReason, &sess.Player, &sys, &perf, &sfps)
+		&sess.Build, &sess.Version, &sess.Branch, &sess.Channel, &sess.Ended, &sess.QuitReason, &sess.Player, &sys, &perf, &sfps, &pop)
 	if err != nil {
 		return sess, err
 	}
@@ -428,26 +440,31 @@ func scanSession(sc scanner) (parser.Session, error) {
 	_ = json.Unmarshal([]byte(sys.String), &sess.System)
 	_ = json.Unmarshal([]byte(perf.String), &sess.Perf)
 	_ = json.Unmarshal([]byte(sfps.String), &sess.ServerFPS)
-	if sess.ServerFPS.Samples == 0 && sess.Perf.FPSSamples > 0 {
-		sess.ServerFPS = parser.FPSStats{
-			Avg: sess.Perf.FPSAvg, Min: sess.Perf.FPSMin, Max: sess.Perf.FPSMax,
-			Samples: sess.Perf.FPSSamples, Source: "log",
-		}
-	}
+	_ = json.Unmarshal([]byte(pop.String), &sess.PopMgrFPS)
+	sess.ServerFPS = telemetryOnlyFPS(sess.ServerFPS)
 	return sess, nil
 }
 
+// telemetryOnlyFPS drops cached log or mixed server FPS. Population Manager
+// values are not server FPS, so a cache without telemetry samples is "no api".
+func telemetryOnlyFPS(s parser.FPSStats) parser.FPSStats {
+	if s.Source == "telemetry" && s.Samples > 0 {
+		return s
+	}
+	return parser.FPSStats{Source: "no api"}
+}
+
 func (s *Store) loadChildren(sess *parser.Session) error {
-	rows, err := s.db.Query(`SELECT shard, region, region_name, joined_at, left_at, duration_sec, address, port, again, server_fps_json, shard_name, shard_name_source
+	rows, err := s.db.Query(`SELECT shard, region, region_name, joined_at, left_at, duration_sec, address, port, again, server_fps_json, popmgr_fps_json, shard_name, shard_name_source
 		FROM shards WHERE session_id=? ORDER BY joined_at`, sess.ID)
 	if err != nil {
 		return err
 	}
 	for rows.Next() {
 		var sh parser.ShardJoin
-		var joined, left, sfps, sname, ssrc sql.NullString
+		var joined, left, sfps, pop, sname, ssrc sql.NullString
 		var again int
-		if err := rows.Scan(&sh.Shard, &sh.Region, &sh.RegionName, &joined, &left, &sh.DurationSec, &sh.Address, &sh.Port, &again, &sfps, &sname, &ssrc); err != nil {
+		if err := rows.Scan(&sh.Shard, &sh.Region, &sh.RegionName, &joined, &left, &sh.DurationSec, &sh.Address, &sh.Port, &again, &sfps, &pop, &sname, &ssrc); err != nil {
 			rows.Close()
 			return err
 		}
@@ -461,6 +478,8 @@ func (s *Store) loadChildren(sess *parser.Session) error {
 		sh.LeftAt = parseTime(left.String)
 		sh.Again = again == 1
 		_ = json.Unmarshal([]byte(sfps.String), &sh.ServerFPS)
+		_ = json.Unmarshal([]byte(pop.String), &sh.PopMgrFPS)
+		sh.ServerFPS = telemetryOnlyFPS(sh.ServerFPS)
 		if sh.RegionName == "" || sh.RegionName == sh.Region {
 			_, sh.RegionName = parser.RegionFromShard(sh.Shard)
 		}
@@ -468,7 +487,7 @@ func (s *Store) loadChildren(sess *parser.Session) error {
 		sess.Shards = append(sess.Shards, sh)
 	}
 	rows.Close()
-	if len(sess.Shards) == 1 && sess.Shards[0].ServerFPS.Samples == 0 && sess.ServerFPS.Samples > 0 {
+	if len(sess.Shards) == 1 && sess.Shards[0].ServerFPS.Samples == 0 && sess.ServerFPS.Source == "telemetry" && sess.ServerFPS.Samples > 0 {
 		sess.Shards[0].ServerFPS = sess.ServerFPS
 	}
 

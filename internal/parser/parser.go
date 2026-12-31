@@ -250,11 +250,8 @@ func (b *Builder) Finish() *Session {
 	}
 	s.Perf = b.sess.Perf
 	s.System = b.sess.System
-	if s.Perf.FPSSamples > 0 {
-		s.Perf.FPSAvg = b.fpsSum / float64(s.Perf.FPSSamples)
-	}
 	if b.srvN > 0 {
-		s.ServerFPS = FPSStats{
+		s.PopMgrFPS = FPSStats{
 			Avg:     b.srvSum / float64(b.srvN),
 			Min:     b.srvMin,
 			Max:     b.srvMax,
@@ -263,14 +260,17 @@ func (b *Builder) Finish() *Session {
 			Source:  "log",
 		}
 	}
+	s.ServerFPS = FPSStats{Source: "no api"}
 	b.flushPendingFPS()
 	for i := range s.Shards {
 		finalizeShardFPS(&s.Shards[i])
+		if s.Shards[i].ServerFPS.Samples == 0 {
+			s.Shards[i].ServerFPS = FPSStats{Source: "no api"}
+		}
 	}
-	// Single-shard sessions: if every sample landed before Join PU was recorded
-	// on an older parse path, still surface the session average on that visit.
-	if len(s.Shards) == 1 && s.Shards[0].ServerFPS.Samples == 0 && s.ServerFPS.Samples > 0 {
-		s.Shards[0].ServerFPS = s.ServerFPS
+	// Single-shard sessions: pre-join Population Manager samples belong on that visit.
+	if len(s.Shards) == 1 && s.Shards[0].PopMgrFPS.Samples == 0 && s.PopMgrFPS.Samples > 0 {
+		s.Shards[0].PopMgrFPS = s.PopMgrFPS
 	}
 	if s.SessionUUID != "" {
 		s.ID = s.SessionUUID
@@ -376,11 +376,11 @@ func (b *Builder) parseMsg(ts time.Time, msg string) {
 		s.Perf.LevelLoadSec = ts.Sub(b.lastLoad).Seconds()
 	}
 	if m := reFPS.FindStringSubmatch(msg); m != nil && strings.Contains(msg, "Population Manager Stats") {
-		// Population Manager is server-side AI. fps=A/B is measured server FPS / target, not client FPS.
+		// Population Manager fps=A/B is not server FPS. Server FPS comes only from telemetry.
 		fps, _ := strconv.ParseFloat(m[1], 64)
 		target, _ := strconv.ParseFloat(m[2], 64)
 		if fps > 0 {
-			b.addServerFPS(fps, target)
+			b.addPopMgrFPS(fps, target)
 		}
 	}
 	if m := reLocationInv.FindStringSubmatch(msg); m != nil {
@@ -557,13 +557,14 @@ func (b *Builder) addShard(ts time.Time, shard, addr string, port int) {
 		Address:         addr,
 		Port:            port,
 		ShardNameSource: "no api",
+		ServerFPS:       FPSStats{Source: "no api"},
 	})
 	// Population Manager Stats often appear while the client is still loading,
 	// before <Join PU>. Attach those samples to the visit that just started.
 	b.flushPendingFPS()
 }
 
-func (b *Builder) addServerFPS(fps, target float64) {
+func (b *Builder) addPopMgrFPS(fps, target float64) {
 	if b.srvN == 0 || fps < b.srvMin {
 		b.srvMin = fps
 	}
@@ -575,37 +576,28 @@ func (b *Builder) addServerFPS(fps, target float64) {
 	if target > 0 {
 		b.srvTarget = target
 	}
-	// Keep session Perf FPS fields as the log server-FPS series for overview fallback.
-	s := &b.sess
-	if s.Perf.FPSSamples == 0 || fps < s.Perf.FPSMin {
-		s.Perf.FPSMin = fps
-	}
-	if fps > s.Perf.FPSMax {
-		s.Perf.FPSMax = fps
-	}
-	b.fpsSum += fps
-	s.Perf.FPSSamples++
 
+	s := &b.sess
 	if n := len(s.Shards); n > 0 && s.Shards[n-1].LeftAt.IsZero() {
-		b.attachFPS(&s.Shards[n-1], fps, target)
+		b.attachPopMgrFPS(&s.Shards[n-1], fps, target)
 		return
 	}
 	b.pendingFPS = append(b.pendingFPS, fpsSample{fps: fps, target: target})
 }
 
-func (b *Builder) attachFPS(sh *ShardJoin, fps, target float64) {
-	if sh.fpsN == 0 || fps < sh.ServerFPS.Min {
-		sh.ServerFPS.Min = fps
+func (b *Builder) attachPopMgrFPS(sh *ShardJoin, fps, target float64) {
+	if sh.fpsN == 0 || fps < sh.PopMgrFPS.Min {
+		sh.PopMgrFPS.Min = fps
 	}
-	if fps > sh.ServerFPS.Max {
-		sh.ServerFPS.Max = fps
+	if fps > sh.PopMgrFPS.Max {
+		sh.PopMgrFPS.Max = fps
 	}
 	sh.fpsSum += fps
 	sh.fpsN++
-	sh.ServerFPS.Samples = sh.fpsN
-	sh.ServerFPS.Source = "log"
+	sh.PopMgrFPS.Samples = sh.fpsN
+	sh.PopMgrFPS.Source = "log"
 	if target > 0 {
-		sh.ServerFPS.Target = target
+		sh.PopMgrFPS.Target = target
 	}
 }
 
@@ -619,17 +611,17 @@ func (b *Builder) flushPendingFPS() {
 	}
 	sh := &b.sess.Shards[n-1]
 	for _, sample := range b.pendingFPS {
-		b.attachFPS(sh, sample.fps, sample.target)
+		b.attachPopMgrFPS(sh, sample.fps, sample.target)
 	}
 	b.pendingFPS = nil
 }
 
 func finalizeShardFPS(sh *ShardJoin) {
 	if sh.fpsN > 0 {
-		sh.ServerFPS.Avg = sh.fpsSum / float64(sh.fpsN)
-		sh.ServerFPS.Samples = sh.fpsN
-		if sh.ServerFPS.Source == "" {
-			sh.ServerFPS.Source = "log"
+		sh.PopMgrFPS.Avg = sh.fpsSum / float64(sh.fpsN)
+		sh.PopMgrFPS.Samples = sh.fpsN
+		if sh.PopMgrFPS.Source == "" {
+			sh.PopMgrFPS.Source = "log"
 		}
 	}
 }

@@ -199,21 +199,24 @@ func TestServerFPSAveragingFromLog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if sess.ServerFPS.Samples != 3 {
-		t.Fatalf("samples %d", sess.ServerFPS.Samples)
+	if sess.ServerFPS.Samples != 0 || sess.ServerFPS.Source != "no api" {
+		t.Fatalf("population manager fps must not be server fps: %+v", sess.ServerFPS)
 	}
-	if sess.ServerFPS.Source != "log" {
-		t.Fatalf("source %s", sess.ServerFPS.Source)
+	if sess.PopMgrFPS.Samples != 3 {
+		t.Fatalf("popmgr samples %d", sess.PopMgrFPS.Samples)
 	}
-	if sess.ServerFPS.Min != 42 {
-		t.Fatalf("min %v", sess.ServerFPS.Min)
+	if sess.PopMgrFPS.Min != 42 {
+		t.Fatalf("min %v", sess.PopMgrFPS.Min)
 	}
 	avg := (60.0 + 48.0 + 42.0) / 3
-	if sess.ServerFPS.Avg < avg-0.01 || sess.ServerFPS.Avg > avg+0.01 {
-		t.Fatalf("avg %v want %v", sess.ServerFPS.Avg, avg)
+	if sess.PopMgrFPS.Avg < avg-0.01 || sess.PopMgrFPS.Avg > avg+0.01 {
+		t.Fatalf("avg %v want %v", sess.PopMgrFPS.Avg, avg)
 	}
-	if len(sess.Shards) != 1 || sess.Shards[0].ServerFPS.Samples != 3 {
-		t.Fatalf("shard fps %+v", sess.Shards)
+	if len(sess.Shards) != 1 || sess.Shards[0].PopMgrFPS.Samples != 3 {
+		t.Fatalf("shard popmgr %+v", sess.Shards)
+	}
+	if sess.Shards[0].ServerFPS.Samples != 0 || sess.Shards[0].ServerFPS.Source != "no api" {
+		t.Fatalf("shard server fps %+v", sess.Shards[0].ServerFPS)
 	}
 }
 
@@ -237,14 +240,14 @@ func TestServerFPSBeforeJoinAttachesToShard(t *testing.T) {
 		t.Fatalf("shards %d", len(sess.Shards))
 	}
 	sh := sess.Shards[0]
-	if sh.ServerFPS.Samples != 2 {
-		t.Fatalf("pre-join samples not attached: %+v", sh.ServerFPS)
+	if sh.PopMgrFPS.Samples != 2 {
+		t.Fatalf("pre-join samples not attached: %+v", sh.PopMgrFPS)
 	}
-	if sh.ServerFPS.Source != "log" {
-		t.Fatalf("source %s", sh.ServerFPS.Source)
+	if sh.ServerFPS.Samples != 0 || sh.ServerFPS.Source != "no api" {
+		t.Fatalf("server fps %+v", sh.ServerFPS)
 	}
-	if sh.ServerFPS.Min != 48 {
-		t.Fatalf("min %v", sh.ServerFPS.Min)
+	if sh.PopMgrFPS.Min != 48 {
+		t.Fatalf("min %v", sh.PopMgrFPS.Min)
 	}
 }
 
@@ -257,11 +260,11 @@ func TestBackupLogShardFPS(t *testing.T) {
 	if len(sess.Shards) == 0 {
 		t.Fatal("expected shard join")
 	}
-	if sess.Shards[0].ServerFPS.Samples == 0 {
-		t.Fatalf("historical shard missing log FPS: %+v", sess.Shards[0])
+	if sess.Shards[0].PopMgrFPS.Samples == 0 {
+		t.Fatalf("historical shard missing population manager fps: %+v", sess.Shards[0])
 	}
-	if sess.Shards[0].ServerFPS.Source != "log" {
-		t.Fatalf("source %s", sess.Shards[0].ServerFPS.Source)
+	if sess.Shards[0].ServerFPS.Samples != 0 || sess.Shards[0].ServerFPS.Source != "no api" {
+		t.Fatalf("server fps %+v", sess.Shards[0].ServerFPS)
 	}
 }
 
