@@ -1472,7 +1472,13 @@ function knownAmount(n, source) {
   return n != null && source !== "ambiguous" && source !== "no api" && source !== "";
 }
 
+function hasAcceptance(m) {
+  const at = m.accepted_at || "";
+  return at !== "" && !String(at).startsWith("0001-");
+}
+
 function costEditable(m) {
+  if (!hasAcceptance(m)) return false;
   return m.contract_cost_auec == null || m.cost_source === "ambiguous" || m.cost_source === "no api" || m.cost_source === "manual" || !m.cost_source;
 }
 

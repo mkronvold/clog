@@ -396,6 +396,10 @@ func AttachContractPnL(sessions []parser.Session, picks map[string]bool) []parse
 }
 
 func (s *Store) overlayManual(m *parser.Mission) error {
+	// Completion-only rows have no acceptance time. The manual cost belongs on the acceptance row.
+	if m.AcceptedAt.IsZero() {
+		return nil
+	}
 	var amount int64
 	err := s.db.QueryRow(`SELECT amount FROM manual_costs WHERE mission_id=?`, m.ID).Scan(&amount)
 	if err == sql.ErrNoRows {
@@ -423,23 +427,29 @@ func (s *Store) SetManualCost(missionID string, amount int64) error {
 	if amount < 0 {
 		return fmt.Errorf("amount must be zero or more")
 	}
-	m, sid, err := s.findMission(missionID, "cost")
+	_, sid, err := s.findMission(missionID, "cost")
 	if err != nil {
 		return err
 	}
-	if _, err := s.db.Exec(`INSERT INTO manual_costs (mission_id, amount, updated_at) VALUES (?,?,?)
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`INSERT INTO manual_costs (mission_id, amount, updated_at) VALUES (?,?,?)
 		ON CONFLICT(mission_id) DO UPDATE SET amount=excluded.amount, updated_at=excluded.updated_at`,
 		missionID, amount, time.Now().UTC().Format(time.RFC3339)); err != nil {
 		return err
 	}
-	m.ContractCostAUEC = &amount
-	m.CostSource = "manual"
-	m.NetAUEC = nil
-	if m.PayoutAUEC != nil {
-		n := *m.PayoutAUEC - amount
-		m.NetAUEC = &n
+	// Touch only cost fields. Net uses the payout currently stored, so a concurrent
+	// telemetry match cannot be overwritten by a stale snapshot.
+	if _, err := tx.Exec(`UPDATE missions SET contract_cost_auec=?, cost_source='manual',
+		net_auec=CASE WHEN payout_auec IS NULL THEN NULL ELSE payout_auec - ? END
+		WHERE session_id=? AND mission_id=? AND accepted_at IS NOT NULL AND accepted_at != ''`,
+		amount, amount, sid, missionID); err != nil {
+		return err
 	}
-	return s.saveMissionMoney(sid, &m)
+	return tx.Commit()
 }
 
 // ClearManualCost removes a manual cost and restores the matched or unknown value.
