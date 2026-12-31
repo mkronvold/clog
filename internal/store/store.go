@@ -154,10 +154,10 @@ func (s *Store) addColumn(table, col, typ string) {
 }
 
 func (s *Store) UpsertSession(sess *parser.Session) error {
-	return s.upsertSession(sess, true)
+	return s.upsertSession(sess, true, true)
 }
 
-func (s *Store) upsertSession(sess *parser.Session, recompute bool) error {
+func (s *Store) upsertSession(sess *parser.Session, recompute, stampImport bool) error {
 	s.mergeTelemetryFPS(sess)
 	tx, err := s.db.Begin()
 	if err != nil {
@@ -229,12 +229,17 @@ func (s *Store) upsertSession(sess *parser.Session, recompute bool) error {
 			return err
 		}
 	}
-	size, mtime := fileFingerprint(sess.SourcePath)
-	if _, err := tx.Exec(`INSERT INTO imports (path, session_id, imported_at, size, mtime, byte_offset, parser_rev) VALUES (?,?,?,?,?,?,?)
-		ON CONFLICT(path) DO UPDATE SET session_id=excluded.session_id, imported_at=excluded.imported_at,
-		size=excluded.size, mtime=excluded.mtime, byte_offset=excluded.byte_offset, parser_rev=excluded.parser_rev`,
-		sess.SourcePath, sess.ID, time.Now().UTC().Format(time.RFC3339), size, mtime, size, parserRev); err != nil {
-		return err
+	// Import metadata advances only after a parser-driven write. Telemetry
+	// updates must leave size, mtime, and parser_rev alone so ImportPath still
+	// reparses logs whose stored fields are behind the current parser.
+	if stampImport {
+		size, mtime := fileFingerprint(sess.SourcePath)
+		if _, err := tx.Exec(`INSERT INTO imports (path, session_id, imported_at, size, mtime, byte_offset, parser_rev) VALUES (?,?,?,?,?,?,?)
+			ON CONFLICT(path) DO UPDATE SET session_id=excluded.session_id, imported_at=excluded.imported_at,
+			size=excluded.size, mtime=excluded.mtime, byte_offset=excluded.byte_offset, parser_rev=excluded.parser_rev`,
+			sess.SourcePath, sess.ID, time.Now().UTC().Format(time.RFC3339), size, mtime, size, parserRev); err != nil {
+			return err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return err
@@ -323,7 +328,7 @@ func (s *Store) RecordTelemetry(sessionID, shard, shardName string, fps, maxFram
 			break
 		}
 	}
-	return s.upsertSession(sess, false)
+	return s.upsertSession(sess, false, false)
 }
 
 func (s *Store) recomputeAgain() error {
@@ -702,7 +707,7 @@ func importFiles(st *Store, files []string, progress func(ImportProgress)) (int,
 		if j.sess == nil || j.sess.StartedAt.IsZero() {
 			continue
 		}
-		if err := st.upsertSession(j.sess, false); err != nil {
+		if err := st.upsertSession(j.sess, false, true); err != nil {
 			return n, err
 		}
 		n++

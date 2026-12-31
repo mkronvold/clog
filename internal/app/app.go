@@ -393,9 +393,10 @@ func (a *App) Status() Status {
 				st.ShardName = &name
 				st.ShardNameSource = "telemetry"
 			}
-			if sess.Shards[n-1].ServerFPS.Samples > 0 {
-				st.ServerFPS = sess.Shards[n-1].ServerFPS
-			}
+			// Always take the current shard, even with zero samples, so a hop
+			// from A to B cannot keep A's (or the session-wide) FPS. The live
+			// telemetry fallback below then supplies B's reading.
+			st.ServerFPS = sess.Shards[n-1].ServerFPS
 		}
 		if sess.Channel != "" {
 			st.Channel = sess.Channel

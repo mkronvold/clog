@@ -236,3 +236,106 @@ func TestTelemetryShardNameAndFrameStats(t *testing.T) {
 		t.Fatalf("frame samples %d", sh.ServerFPS.FrameSamples)
 	}
 }
+
+func TestTelemetryWritePreservesImportMetadata(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "Game.log")
+	raw, err := os.ReadFile(filepath.Join("..", "..", "testdata", "logs", "Game_24df.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(src, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dbPath := filepath.Join(dir, "clog.db")
+	st, err := Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ImportPath(st, src); err != nil {
+		t.Fatal(err)
+	}
+	sessions, err := st.ListSessions(SessionFilter{})
+	if err != nil || len(sessions) != 1 {
+		t.Fatalf("sessions %+v err %v", sessions, err)
+	}
+	if sessions[0].PopMgrFPS.Samples == 0 {
+		t.Fatal("import did not store popmgr_fps")
+	}
+	id := sessions[0].ID
+	shard := sessions[0].Shards[len(sessions[0].Shards)-1].Shard
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	db, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var size, mtime, rev int64
+	if err := db.QueryRow(`SELECT size, mtime, parser_rev FROM imports WHERE path=?`, src).Scan(&size, &mtime, &rev); err != nil {
+		t.Fatal(err)
+	}
+	if rev != 3 {
+		t.Fatalf("parser_rev after import %d", rev)
+	}
+	if _, err := db.Exec(`UPDATE sessions SET popmgr_fps_json=?`, `{}`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE shards SET popmgr_fps_json=?`, `{}`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE imports SET parser_rev=2`); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	st, err = Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if err := st.RecordTelemetry(id, shard, "majestic_galaxy", 24, 40, 1, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	db, err = sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var size2, mtime2, rev2 int64
+	if err := db.QueryRow(`SELECT size, mtime, parser_rev FROM imports WHERE path=?`, src).Scan(&size2, &mtime2, &rev2); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if rev2 != 2 || size2 != size || mtime2 != mtime {
+		t.Fatalf("telemetry stamped import metadata: rev %d size %d mtime %d", rev2, size2, mtime2)
+	}
+
+	st, err = Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	n, err := ImportPath(st, src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 {
+		t.Fatalf("reimport count %d, telemetry write skipped the log", n)
+	}
+	got, err := st.GetSession(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.PopMgrFPS.Samples == 0 {
+		t.Fatal("reimport left popmgr_fps empty")
+	}
+}

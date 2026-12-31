@@ -66,6 +66,17 @@ func (c *Client) Snapshot() Snapshot {
 	return c.snap
 }
 
+// ReplaceSnapshot stores a frame without contacting the game. Tests use this
+// to simulate a live server-FPS reading.
+func (c *Client) ReplaceSnapshot(s Snapshot) {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	c.snap = s
+	c.mu.Unlock()
+}
+
 // WaitFirst waits up to timeout for the first telemetry result: connected,
 // a terminal status, or an error. "idle" and "connecting" are not results.
 func (c *Client) WaitFirst(timeout time.Duration) Snapshot {

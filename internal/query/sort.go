@@ -43,7 +43,7 @@ func serverMissing(r ServerRow, col string) bool {
 	case "last", "last_joined":
 		return r.LastJoined == ""
 	case "source":
-		return r.ServerFPS.Source == ""
+		return r.ServerFPS.Source == "" || r.ServerFPS.Source == "no api" || r.ServerFPS.Samples == 0
 	default:
 		return false
 	}
