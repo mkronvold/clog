@@ -202,7 +202,18 @@ func (d *Desktop) GetMissions(status string) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return query.Missions(list, status), nil
+	rows := query.Missions(list, status)
+	if picks, err := d.app.Store.ContractPicks(); err == nil {
+		query.MarkMissionPicks(rows, picks)
+	}
+	return rows, nil
+}
+
+func (d *Desktop) SetContractPnL(missionID, kind string, add bool) error {
+	if add {
+		return d.app.Store.AddContractPnL(missionID, kind)
+	}
+	return d.app.Store.RemoveContractPnL(missionID, kind)
 }
 
 func (d *Desktop) GetServers() (any, error) {

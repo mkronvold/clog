@@ -22,7 +22,7 @@ func TestStateChangingEndpointsRejectCrossOriginForms(t *testing.T) {
 	defer a.Close()
 	h := Handler(a)
 
-	paths := []string{"/api/update/apply", "/api/config", "/api/ui-scale", "/api/import", "/api/servers/sort"}
+	paths := []string{"/api/update/apply", "/api/config", "/api/ui-scale", "/api/import", "/api/servers/sort", "/api/contracts"}
 	for _, path := range paths {
 		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader("update=1"))
 		req.Host = "127.0.0.1:8787"

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.8
+
+- Record a telemetry `uec_balance` series while the game is live and match contract accepts and completions to wallet changes. Known costs and payouts show on Missions as Cost, Payout, and Net, with the source. Missing values stay "—" / "no api". An "Awarded N aUEC" notice still supplies the payout when present.
+- Add a known contract cost or payout to that session's trade P&L with +. The entry is marked CONTRACT and can be removed with −. Selections stay in clog's database across reparse and restart. `clog trades add-contract` and `clog trades remove-contract` do the same.
+
 ## 0.2.7
 
 - Server FPS comes only from the telemetry API. Game.log Population Manager `fps=` values are stored separately as `popmgr_fps` and are not shown as server FPS. Cached log-derived server FPS is dropped on load and reparse.

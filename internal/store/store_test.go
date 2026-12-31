@@ -276,7 +276,7 @@ func TestTelemetryWritePreservesImportMetadata(t *testing.T) {
 	if err := db.QueryRow(`SELECT size, mtime, parser_rev FROM imports WHERE path=?`, src).Scan(&size, &mtime, &rev); err != nil {
 		t.Fatal(err)
 	}
-	if rev != 3 {
+	if rev != 4 {
 		t.Fatalf("parser_rev after import %d", rev)
 	}
 	if _, err := db.Exec(`UPDATE sessions SET popmgr_fps_json=?`, `{}`); err != nil {
@@ -337,5 +337,122 @@ func TestTelemetryWritePreservesImportMetadata(t *testing.T) {
 	}
 	if got.PopMgrFPS.Samples == 0 {
 		t.Fatal("reimport left popmgr_fps empty")
+	}
+}
+
+func TestContractPnLPersistsAcrossReopen(t *testing.T) {
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "clog.db")
+	st, err := Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ImportPath(st, filepath.Join("..", "..", "testdata", "logs", "backup_build13486822_2026-12-29_101126_9c4e.log")); err != nil {
+		t.Fatal(err)
+	}
+	sessions, err := st.ListSessions(SessionFilter{})
+	if err != nil || len(sessions) != 1 || len(sessions[0].Missions) == 0 {
+		t.Fatalf("sessions %+v err %v", sessions, err)
+	}
+	id := sessions[0].Missions[0].ID
+	sid := sessions[0].ID
+	cost := int64(15000)
+	if _, err := st.db.Exec(`UPDATE missions SET contract_cost_auec=?, cost_source=? WHERE session_id=? AND mission_id=?`, cost, "api", sid, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.AddContractPnL(id, "cost"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	st, err = Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	picks, err := st.ContractPicks()
+	if err != nil || !picks[id+"\x00cost"] {
+		t.Fatalf("pick lost %+v %v", picks, err)
+	}
+	sessions, err = st.ListSessions(SessionFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sessions = AttachContractPnL(sessions, picks)
+	found := false
+	for _, tr := range sessions[0].Trades {
+		if tr.Virtual && tr.MissionID == id && tr.Kind == "cost" && tr.AUEC == cost {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("virtual cost missing: %+v", sessions[0].Trades)
+	}
+	if err := st.RemoveContractPnL(id, "cost"); err != nil {
+		t.Fatal(err)
+	}
+	picks, err = st.ContractPicks()
+	if err != nil || picks[id+"\x00cost"] {
+		t.Fatalf("pick remained %+v %v", picks, err)
+	}
+}
+
+func TestRecordUECPreservesImportMetadata(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "Game.log")
+	raw, err := os.ReadFile(filepath.Join("..", "..", "testdata", "logs", "Game_24df.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(src, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dbPath := filepath.Join(dir, "clog.db")
+	st, err := Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ImportPath(st, src); err != nil {
+		t.Fatal(err)
+	}
+	sessions, err := st.ListSessions(SessionFilter{})
+	if err != nil || len(sessions) != 1 {
+		t.Fatalf("sessions %+v %v", sessions, err)
+	}
+	sid := sessions[0].ID
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE imports SET parser_rev=2`); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	st, err = Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if err := st.RecordUEC(sid, time.Now().UTC(), 123456); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db, err = sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rev int64
+	if err := db.QueryRow(`SELECT parser_rev FROM imports WHERE path=?`, src).Scan(&rev); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	if rev != 2 {
+		t.Fatalf("uec write stamped parser_rev %d", rev)
 	}
 }

@@ -32,6 +32,7 @@ type Session struct {
 	Trades      []Trade      `json:"trades"`
 	Missions    []Mission    `json:"missions"`
 	Awards      []Award      `json:"awards"`
+	WalletMoves []WalletMove `json:"wallet_moves,omitempty"`
 }
 
 type SystemInfo struct {
@@ -218,6 +219,9 @@ type Trade struct {
 	AUEC      int64     `json:"auec"`
 	Shop      string    `json:"shop,omitempty"`
 	Location  string    `json:"location,omitempty"`
+	Virtual   bool      `json:"virtual,omitempty"`
+	MissionID string    `json:"mission_id,omitempty"`
+	Kind      string    `json:"kind,omitempty"` // cost or payout for virtual contract entries
 }
 
 type Mission struct {
@@ -229,6 +233,24 @@ type Mission struct {
 	EndedAt    time.Time `json:"ended_at,omitempty"`
 	RewardAUEC int64     `json:"reward_auec,omitempty"`
 	XP         int       `json:"xp,omitempty"`
+	// Contract money. Nil amounts stay empty in the UI ("—" / "no api").
+	ContractCostAUEC *int64 `json:"contract_cost_auec"`
+	PayoutAUEC       *int64 `json:"payout_auec"`
+	NetAUEC          *int64 `json:"net_auec"`
+	CostSource       string `json:"cost_source,omitempty"`
+	PayoutSource     string `json:"payout_source,omitempty"`
+	PayoutAPIAUEC    *int64 `json:"payout_api_auec,omitempty"`
+	PayoutMismatch   bool   `json:"payout_mismatch,omitempty"`
+}
+
+// WalletMove is a log event that can move uec_balance or mark a contract boundary.
+type WalletMove struct {
+	At        time.Time `json:"at"`
+	Kind      string    `json:"kind"`
+	MissionID string    `json:"mission_id,omitempty"`
+	Delta     int64     `json:"delta,omitempty"`
+	Known     bool      `json:"known,omitempty"`
+	Award     int64     `json:"award,omitempty"`
 }
 
 type Award struct {

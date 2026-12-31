@@ -26,6 +26,7 @@ type Snapshot struct {
 	GameMode      string  `json:"game_mode,omitempty"`
 	Player        string  `json:"player,omitempty"`
 	UEC           int64   `json:"uec,omitempty"`
+	HasUEC        bool    `json:"has_uec,omitempty"`
 	Location      string  `json:"location,omitempty"`
 	FPS           float64 `json:"fps,omitempty"` // client FPS from game.debug.fps
 	ServerFPS     float64 `json:"server_fps,omitempty"`
@@ -227,6 +228,7 @@ func fromFrame(frame *pb.TelemetryStreamResponse) Snapshot {
 		if st := a.GetState(); st != nil {
 			s.Player = st.GetPlayerName()
 			s.UEC = st.GetUecBalance()
+			s.HasUEC = true
 			if loc := st.GetLocation(); loc != nil && len(loc.Hierarchy) > 0 {
 				s.Location = loc.Hierarchy[len(loc.Hierarchy)-1].GetDisplayName()
 			}

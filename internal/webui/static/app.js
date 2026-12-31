@@ -6,6 +6,10 @@ const api = {
   async sessions() { return native ? Desktop().GetSessions("", "", "") : get("/api/sessions"); },
   async trades() { return native ? Desktop().GetTrades("") : get("/api/trades"); },
   async missions() { return native ? Desktop().GetMissions("") : get("/api/missions"); },
+  async setContract(mission, kind, add) {
+    if (native) return Desktop().SetContractPnL(mission, kind, add);
+    return send("/api/contracts", { mission_id: mission, kind, add });
+  },
   async servers() { return native ? Desktop().GetServers() : get("/api/servers"); },
   async saveServersSort(sort, desc) {
     if (native) return Desktop().SaveServersSort(sort, desc);
@@ -488,6 +492,7 @@ async function renderOverview() {
       <div class="card"><h3>Build</h3><div class="big">${o.version || "—"}</div><div class="muted">${o.branch || ""} · ${o.build || ""} · ${o.channel || ""}</div></div>
       <div class="card"><h3>Last played</h3><div class="big">${localStamp(o.last_played) || "—"}</div><div class="muted">${o.current_shard || "no shard"}</div></div>
       <div class="card"><h3>Session P&amp;L</h3><div class="big ${((o.session_pnl||{}).profit||0) >= 0 ? "profit" : "loss"}">${auec((o.session_pnl||{}).profit)}</div></div>
+      <div class="card"><h3>Mission net</h3><div class="big ${((o.mission_net||0) >= 0) ? "profit" : "loss"}">${o.mission_net == null ? "—" : auec(o.mission_net)}</div><div class="muted">cost ${o.mission_cost || 0} · payout ${o.mission_payout || 0}</div></div>
       <div class="card"><h3>Channel size</h3><div class="big">${gb(o.channel_size_gb)}</div><div class="muted">${o.game_dir || "no game folder"}</div></div>
       <div class="card"><h3>Shader cache</h3><div class="big">${gb(o.shader_cache_gb)}</div><div class="muted">${o.shader_cache_dir || ""}</div></div>
       <div class="card"><h3>Disk free</h3><div class="big">${gb(o.disk_free_gb)}</div></div>
@@ -517,8 +522,17 @@ async function renderHistory() {
   const keys = Object.keys(days).sort().reverse();
   $("view-history").innerHTML = keys.map((day) => {
     const list = days[day];
+    let cost = 0, payout = 0, net = 0, known = false;
+    for (const s of list) {
+      for (const m of s.missions || []) {
+        if (m.contract_cost_auec != null) cost += m.contract_cost_auec;
+        if (m.payout_auec != null) payout += m.payout_auec;
+        if (m.net_auec != null) { net += m.net_auec; known = true; }
+      }
+    }
+    const missionRoll = known ? ` · missions cost ${cost} · payout ${payout} · net ${net}` : "";
     return `<div class="day">
-      <div class="day-head" onclick="this.parentNode.classList.toggle('collapsed')"><strong>${day}</strong><span class="muted">${list.length} session(s)</span></div>
+      <div class="day-head" onclick="this.parentNode.classList.toggle('collapsed')"><strong>${day}</strong><span class="muted">${list.length} session(s)${missionRoll}</span></div>
       ${list.map(sessionHTML).join("")}
     </div>`;
   }).join("") || `<p class="hint">No sessions yet. Open Settings and set the game folder, or run clog import.</p>`;
@@ -532,7 +546,7 @@ function sessionHTML(s) {
     return `<div class="nested">${localTime(sh.joined_at)} · ${sh.shard} · ${escapeHTML(shardNameLabel(sh))} · ${escapeHTML(regionLabel(sh))} · ${fmtDur(sh.duration_sec)} ${again}${fps}</div>`;
   }).join("");
   const discs = (s.disconnects || []).map((d) => `<div class="nested">${localTime(d.at)} · ${d.message}</div>`).join("");
-  const missions = (s.missions || []).map((m) => `<div class="nested">${m.status} · ${escapeHTML(m.title)} ${m.reward_auec ? "· " + auec(m.reward_auec) : ""}</div>`).join("");
+  const missions = (s.missions || []).map((m) => `<div class="nested">${m.status} · ${escapeHTML(m.title)} ${missionMoney(m)}</div>`).join("");
   const trades = (s.trades || []).map((t) => `<div class="nested">${t.side} ${t.scu} SCU ${escapeHTML(t.commodity)} · ${auec(t.auec)} · ${escapeHTML(t.location || "")}</div>`).join("");
   return `<div class="session">
     <div class="session-head" onclick="this.nextElementSibling.classList.toggle('hidden')">
@@ -805,6 +819,7 @@ function renderTradeCard(kind, g) {
     ${tradeCardHeader({ key, collapsed, range, profit: g.profit, splitIdx: idx, locations: g.locations, summary, actions: cardActions(idx, true) })}
     ${groupFormHTML(key, g.commodities || [], exprs)}
     <div class="card-detail">
+      ${kind === "session" ? sessionContractRows(g.session_id, (tradeSource && tradeSource.trades) || []) : ""}
       ${commodityTable(mainRows, mainTotals, exprs.length ? "Ungrouped total" : "Total")}
       ${renderGroupCards({ key, range: `${localStamp(g.started_at)} → ${localStamp(g.ended_at)}`, started_at: g.started_at || "", ended_at: g.ended_at || "", locations: g.locations || [], duration_sec: g.duration_sec }, assigned.groups)}
     </div>
@@ -816,7 +831,7 @@ async function renderTrades() {
   const rows = data.trades || [];
   const sessions = data.pnl_by_session || [];
   const runs = data.pnl_runs || [];
-  tradeSource = { sessions, runs };
+  tradeSource = { sessions, runs, trades: rows };
   tradeCards = [];
   const body = profitView !== "trade"
     ? sessions.map((g) => renderTradeCard("session", g)).join("")
@@ -826,7 +841,7 @@ async function renderTrades() {
     ${body || `<p class="hint">No trades yet.</p>`}
     <div class="card"><h3>All trades</h3>
       <table><thead><tr><th>Time</th><th>Side</th><th>Commodity</th><th class="num">SCU</th><th class="num">aUEC</th><th>Location</th></tr></thead>
-      <tbody>${rows.map((t) => `<tr><td>${localStamp(t.at) || t.local_at}</td><td>${t.side}</td><td>${escapeHTML(t.commodity)}</td><td class="num">${t.scu}</td><td class="num">${t.auec}</td><td>${escapeHTML(t.location||"")}</td></tr>`).join("")}</tbody></table>
+      <tbody>${rows.map((t) => tradeRowHTML(t)).join("")}</tbody></table>
     </div>`;
   $("view-trades").querySelectorAll(".seg button").forEach((b) => {
     b.onclick = () => {
@@ -843,6 +858,13 @@ async function renderTrades() {
     sessionStorage.setItem("clog.collapsedCards", "{}");
     renderTrades();
   };
+  $("view-trades").querySelectorAll("[data-contract]").forEach((btn) => {
+    btn.onclick = async (e) => {
+      e.stopPropagation();
+      await api.setContract(btn.dataset.contract, btn.dataset.kind, false);
+      renderTrades();
+    };
+  });
   $("view-trades").querySelectorAll("[data-copy]").forEach((b) => {
     b.onclick = (e) => { e.stopPropagation(); copyCard(Number(b.dataset.idx), b.dataset.copy); };
   });
@@ -1411,12 +1433,84 @@ function roundRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
+function tradeRowHTML(t) {
+  if (t.virtual) {
+    const kind = t.kind === "payout" ? "payout" : "cost";
+    return `<tr><td>${localStamp(t.at) || t.local_at}</td><td>${t.side}</td><td><span class="tag">CONTRACT</span> ${escapeHTML(t.location || t.commodity)} · ${kind}</td><td class="num">${t.scu || ""}</td><td class="num">${t.auec}</td><td><button type="button" class="icon-btn" data-contract="${escapeAttr(t.mission_id)}" data-kind="${kind}" aria-label="Remove contract ${kind} from P&L">−</button></td></tr>`;
+  }
+  return `<tr><td>${localStamp(t.at) || t.local_at}</td><td>${t.side}</td><td>${escapeHTML(t.commodity)}</td><td class="num">${t.scu}</td><td class="num">${t.auec}</td><td>${escapeHTML(t.location||"")}</td></tr>`;
+}
+
+function sessionContractRows(sessionID, rows) {
+  const mine = (rows || []).filter((t) => t.virtual && t.session_id === sessionID);
+  if (!mine.length) return "";
+  return `<div class="contract-rows">${mine.map((t) => `<div class="nested"><span class="tag">CONTRACT</span> ${escapeHTML(t.location || "")} · ${t.kind || ""} · ${auec(t.auec)} <button type="button" class="icon-btn" data-contract="${escapeAttr(t.mission_id)}" data-kind="${t.kind || "cost"}" aria-label="Remove contract entry from P&L">−</button></div>`).join("")}</div>`;
+}
+
+function missionAmt(n, source) {
+  if (n == null) return source === "ambiguous" ? "ambiguous" : "—";
+  return `${Number(n).toLocaleString()} <span class="muted">${escapeHTML(source || "")}</span>`;
+}
+
+function missionMoney(m) {
+  const bits = [];
+  if (m.contract_cost_auec != null) bits.push("cost " + auec(m.contract_cost_auec));
+  if (m.payout_auec != null) bits.push("payout " + auec(m.payout_auec));
+  if (m.net_auec != null) bits.push("net " + auec(m.net_auec));
+  return bits.length ? "· " + bits.join(" · ") : "";
+}
+
+function knownAmount(n, source) {
+  return n != null && source !== "ambiguous" && source !== "no api" && source !== "";
+}
+
+let missionSort = { key: "", desc: false };
+
 async function renderMissions() {
-  const rows = await api.missions() || [];
+  let rows = await api.missions() || [];
+  const cols = [["accepted", "Accepted"], ["status", "Status"], ["cost", "Cost"], ["payout", "Payout"], ["net", "Net"], ["title", "Title"]];
+  if (missionSort.key) {
+    const key = missionSort.key;
+    const desc = missionSort.desc;
+    rows = rows.slice().sort((a, b) => {
+      const miss = (m) => {
+        if (key === "cost") return m.contract_cost_auec == null;
+        if (key === "payout") return m.payout_auec == null;
+        if (key === "net") return m.net_auec == null;
+        return false;
+      };
+      const am = miss(a), bm = miss(b);
+      if (am !== bm) return am ? 1 : -1;
+      let cmp = 0;
+      if (key === "cost") cmp = a.contract_cost_auec - b.contract_cost_auec;
+      else if (key === "payout") cmp = a.payout_auec - b.payout_auec;
+      else if (key === "net") cmp = a.net_auec - b.net_auec;
+      else cmp = String(a[key] || "").localeCompare(String(b[key] || ""));
+      return desc ? -cmp : cmp;
+    });
+  }
+  const head = cols.map(([key, label]) => `<th class="sortable" aria-sort="${missionSort.key === key ? (missionSort.desc ? "descending" : "ascending") : "none"}"><button type="button" class="sort-btn" data-msort="${key}">${label}${missionSort.key === key ? (missionSort.desc ? " ▼" : " ▲") : ""}</button></th>`).join("");
   $("view-missions").innerHTML = `<div class="card"><table>
-    <thead><tr><th>Accepted</th><th>Status</th><th>Reward</th><th>Title</th></tr></thead>
-    <tbody>${rows.map((m) => `<tr><td>${localStamp(m.accepted_at) || m.local_at}</td><td>${m.status}</td><td>${m.reward_auec||""}</td><td>${escapeHTML(m.title)}</td></tr>`).join("")}</tbody>
+    <thead><tr>${head}<th></th></tr></thead>
+    <tbody>${rows.map((m) => {
+      const costBtn = knownAmount(m.contract_cost_auec, m.cost_source) ? `<button type="button" class="icon-btn" data-contract="${escapeAttr(m.id)}" data-kind="cost" data-add="${m.cost_in_pnl ? "0" : "1"}" aria-label="${m.cost_in_pnl ? "Remove contract cost from P&L" : "Add contract cost to P&L"}">${m.cost_in_pnl ? "−" : "+"}</button>` : "";
+      const payBtn = knownAmount(m.payout_auec, m.payout_source) ? `<button type="button" class="icon-btn" data-contract="${escapeAttr(m.id)}" data-kind="payout" data-add="${m.payout_in_pnl ? "0" : "1"}" aria-label="${m.payout_in_pnl ? "Remove contract payout from P&L" : "Add contract payout to P&L"}">${m.payout_in_pnl ? "−" : "+"}</button>` : "";
+      return `<tr><td>${localStamp(m.accepted_at) || m.local_at}</td><td>${m.status}</td><td>${missionAmt(m.contract_cost_auec, m.cost_source)} ${costBtn}</td><td>${missionAmt(m.payout_auec, m.payout_source)} ${payBtn}</td><td>${missionAmt(m.net_auec, "")}</td><td>${escapeHTML(m.title)}</td><td></td></tr>`;
+    }).join("")}</tbody>
   </table></div>`;
+  $("view-missions").querySelectorAll("[data-msort]").forEach((btn) => {
+    btn.onclick = () => {
+      const key = btn.dataset.msort;
+      missionSort = { key, desc: missionSort.key === key ? !missionSort.desc : false };
+      renderMissions();
+    };
+  });
+  $("view-missions").querySelectorAll("[data-contract]").forEach((btn) => {
+    btn.onclick = async () => {
+      await api.setContract(btn.dataset.contract, btn.dataset.kind, btn.dataset.add === "1");
+      renderMissions();
+    };
+  });
 }
 
 const shardCols = [

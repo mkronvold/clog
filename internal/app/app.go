@@ -64,6 +64,9 @@ type Overview struct {
 	Screenshots    int               `json:"screenshots"`
 	GameDir        string            `json:"game_dir"`
 	ShaderCacheDir string            `json:"shader_cache_dir"`
+	MissionNet     *int64            `json:"mission_net"`
+	MissionCost    int64             `json:"mission_cost"`
+	MissionPayout  int64             `json:"mission_payout"`
 }
 
 func Open() (*App, error) {
@@ -161,19 +164,27 @@ func (a *App) startFPS() {
 	a.fpsStop = make(chan struct{})
 	stop := a.fpsStop
 	go func() {
-		t := time.NewTicker(8 * time.Second)
+		t := time.NewTicker(time.Second)
 		defer t.Stop()
+		n := 0
 		for {
 			select {
 			case <-stop:
 				return
 			case <-t.C:
+				n++
 				snap := a.Tele.Snapshot()
-				if snap.ServerFPS <= 0 && snap.ShardName == "" && !snap.HasServer {
-					continue
-				}
 				sess, err := a.Store.LatestSession()
 				if err != nil || sess == nil {
+					continue
+				}
+				if snap.HasUEC {
+					_ = a.Store.RecordUEC(sess.ID, time.Now().UTC(), snap.UEC)
+				}
+				if n%8 != 0 {
+					continue
+				}
+				if snap.ServerFPS <= 0 && snap.ShardName == "" && !snap.HasServer {
 					continue
 				}
 				shard := snap.Shard
@@ -335,7 +346,11 @@ func (a *App) Sessions(since, day, channel string) ([]parser.Session, error) {
 	for i := range list {
 		localizeSession(&list[i])
 	}
-	return list, nil
+	picks, err := a.Store.ContractPicks()
+	if err != nil {
+		return nil, err
+	}
+	return store.AttachContractPnL(list, picks), nil
 }
 
 func localizeSession(s *parser.Session) {
@@ -383,7 +398,16 @@ func (a *App) Status() Status {
 		st.LastPlayed = parser.JSONTime(sess.StartedAt)
 		st.LastPlayedLocal = parser.FormatDisplay(sess.StartedAt, a.Cfg.Hour12(), a.Cfg.SecondsVisible())
 		st.Day = parser.LocalDay(sess.StartedAt)
-		st.SessionPnL = query.SessionPnL(*sess)
+		if list, err := a.Sessions("", "", ""); err == nil {
+			for i := range list {
+				if list[i].ID == sess.ID {
+					st.SessionPnL = query.SessionPnL(list[i])
+					break
+				}
+			}
+		} else {
+			st.SessionPnL = query.SessionPnL(*sess)
+		}
 		st.ServerFPS = sess.ServerFPS
 		if n := len(sess.Shards); n > 0 {
 			st.CurrentShard = sess.Shards[n-1].Shard
@@ -436,6 +460,23 @@ func (a *App) Overview() Overview {
 		ov.Perf.FPSMin = 0
 		ov.Perf.FPSMax = 0
 		ov.Perf.FPSSamples = 0
+		var net int64
+		known := false
+		for _, m := range sess.Missions {
+			if m.ContractCostAUEC != nil {
+				ov.MissionCost += *m.ContractCostAUEC
+			}
+			if m.PayoutAUEC != nil {
+				ov.MissionPayout += *m.PayoutAUEC
+			}
+			if m.NetAUEC != nil {
+				net += *m.NetAUEC
+				known = true
+			}
+		}
+		if known {
+			ov.MissionNet = &net
+		}
 	}
 	return ov
 }
