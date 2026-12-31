@@ -10,6 +10,14 @@ const api = {
     if (native) return Desktop().SetContractPnL(mission, kind, add);
     return send("/api/contracts", { mission_id: mission, kind, add });
   },
+  async setManualCost(mission, amount) {
+    if (native) return Desktop().SetManualCost(mission, amount);
+    return send("/api/missions/cost", { mission_id: mission, amount });
+  },
+  async clearManualCost(mission) {
+    if (native) return Desktop().ClearManualCost(mission);
+    return send("/api/missions/cost", { mission_id: mission, clear: true });
+  },
   async servers() { return native ? Desktop().GetServers() : get("/api/servers"); },
   async saveServersSort(sort, desc) {
     if (native) return Desktop().SaveServersSort(sort, desc);
@@ -1464,6 +1472,66 @@ function knownAmount(n, source) {
   return n != null && source !== "ambiguous" && source !== "no api" && source !== "";
 }
 
+function hasAcceptance(m) {
+  const at = m.accepted_at || "";
+  return at !== "" && !String(at).startsWith("0001-");
+}
+
+function costEditable(m) {
+  if (!hasAcceptance(m)) return false;
+  return m.contract_cost_auec == null || m.cost_source === "ambiguous" || m.cost_source === "no api" || m.cost_source === "manual" || !m.cost_source;
+}
+
+function parseCostInput(raw) {
+  const cleaned = String(raw || "").replace(/,/g, "").trim();
+  if (!/^\d+$/.test(cleaned)) return null;
+  return Number(cleaned);
+}
+
+function costCellHTML(m) {
+  if (!costEditable(m)) return missionAmt(m.contract_cost_auec, m.cost_source);
+  const label = m.contract_cost_auec == null ? (m.cost_source === "ambiguous" ? "ambiguous" : "—") : Number(m.contract_cost_auec).toLocaleString();
+  const hint = m.cost_source === "manual" ? ` <span class="muted">manual</span>` : (m.contract_cost_auec == null ? ` <span class="muted">${escapeHTML(m.cost_source || "no api")}</span>` : "");
+  return `<button type="button" class="cost-edit" data-cost-edit="${escapeAttr(m.id)}" data-manual="${m.cost_source === "manual" ? "1" : "0"}" data-amount="${m.contract_cost_auec == null ? "" : m.contract_cost_auec}" aria-label="Edit contract cost">${label}</button>${hint}`;
+}
+
+function openCostEditor(btn) {
+  const cell = btn.closest("td");
+  const id = btn.dataset.costEdit;
+  const manual = btn.dataset.manual === "1";
+  const current = btn.dataset.amount || "";
+  cell.innerHTML = `<span class="cost-editor">
+    <input type="text" inputmode="numeric" class="cost-input" aria-label="Contract cost in aUEC" value="${escapeAttr(current)}" />
+    <button type="button" class="icon-btn cost-save" aria-label="Save contract cost">✓</button>
+    ${manual ? `<button type="button" class="icon-btn cost-clear" aria-label="Clear manual contract cost">Reset</button>` : ""}
+  </span>`;
+  const input = cell.querySelector(".cost-input");
+  const save = async () => {
+    const amount = parseCostInput(input.value);
+    if (amount == null) {
+      input.focus();
+      return;
+    }
+    await api.setManualCost(id, amount);
+    renderMissions();
+  };
+  cell.querySelector(".cost-save").onclick = (e) => { e.stopPropagation(); save(); };
+  const clear = cell.querySelector(".cost-clear");
+  if (clear) {
+    clear.onclick = async (e) => {
+      e.stopPropagation();
+      await api.clearManualCost(id);
+      renderMissions();
+    };
+  }
+  input.onkeydown = (e) => {
+    if (e.key === "Enter") { e.preventDefault(); save(); }
+    if (e.key === "Escape") { e.preventDefault(); renderMissions(); }
+  };
+  input.focus();
+  input.select();
+}
+
 let missionSort = { key: "", desc: false };
 
 async function renderMissions() {
@@ -1495,7 +1563,7 @@ async function renderMissions() {
     <tbody>${rows.map((m) => {
       const costBtn = knownAmount(m.contract_cost_auec, m.cost_source) ? `<button type="button" class="icon-btn" data-contract="${escapeAttr(m.id)}" data-kind="cost" data-add="${m.cost_in_pnl ? "0" : "1"}" aria-label="${m.cost_in_pnl ? "Remove contract cost from P&L" : "Add contract cost to P&L"}">${m.cost_in_pnl ? "−" : "+"}</button>` : "";
       const payBtn = knownAmount(m.payout_auec, m.payout_source) ? `<button type="button" class="icon-btn" data-contract="${escapeAttr(m.id)}" data-kind="payout" data-add="${m.payout_in_pnl ? "0" : "1"}" aria-label="${m.payout_in_pnl ? "Remove contract payout from P&L" : "Add contract payout to P&L"}">${m.payout_in_pnl ? "−" : "+"}</button>` : "";
-      return `<tr><td>${localStamp(m.accepted_at) || m.local_at}</td><td>${m.status}</td><td>${missionAmt(m.contract_cost_auec, m.cost_source)} ${costBtn}</td><td>${missionAmt(m.payout_auec, m.payout_source)} ${payBtn}</td><td>${missionAmt(m.net_auec, "")}</td><td>${escapeHTML(m.title)}</td><td></td></tr>`;
+      return `<tr><td>${localStamp(m.accepted_at) || m.local_at}</td><td>${m.status}</td><td>${costCellHTML(m)} ${costBtn}</td><td>${missionAmt(m.payout_auec, m.payout_source)} ${payBtn}</td><td>${missionAmt(m.net_auec, "")}</td><td>${escapeHTML(m.title)}</td><td></td></tr>`;
     }).join("")}</tbody>
   </table></div>`;
   $("view-missions").querySelectorAll("[data-msort]").forEach((btn) => {
@@ -1509,6 +1577,12 @@ async function renderMissions() {
     btn.onclick = async () => {
       await api.setContract(btn.dataset.contract, btn.dataset.kind, btn.dataset.add === "1");
       renderMissions();
+    };
+  });
+  $("view-missions").querySelectorAll("[data-cost-edit]").forEach((btn) => {
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      openCostEditor(btn);
     };
   });
 }

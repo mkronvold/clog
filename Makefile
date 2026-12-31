@@ -1,7 +1,7 @@
 # Citizen Log build
 # Linux GUI needs CGO + webkit2gtk-4.1. CLI-only builds use -tags nogui and CGO_ENABLED=0.
 
-VERSION ?= 0.2.8
+VERSION ?= 0.2.9
 VERSION_FLAG = -X github.com/mkronvold/clog/internal/version.Version=$(VERSION)
 LDFLAGS_GUI_WIN = -H windowsgui -s -w $(VERSION_FLAG)
 LDFLAGS = -s -w $(VERSION_FLAG)

@@ -54,6 +54,7 @@ type options struct {
 	group      string
 	mission    string
 	kind       string
+	amount     string
 }
 
 func Run(args []string) int {
@@ -118,7 +119,7 @@ func Run(args []string) int {
 	case "split":
 		return cmdSplit(a, opts)
 	case "missions":
-		return cmdMissions(a, opts)
+		return cmdMissions(a, opts, rest)
 	case "servers":
 		return cmdServers(a, opts)
 	case "status":
@@ -275,6 +276,14 @@ func parseCmd(opts options, args []string) (options, []string, error) {
 			opts.sort = v
 		case strings.HasPrefix(a, "--sort="):
 			opts.sort = strings.TrimPrefix(a, "--sort=")
+		case a == "--amount":
+			v, err := need()
+			if err != nil {
+				return opts, nil, err
+			}
+			opts.amount = v
+		case strings.HasPrefix(a, "--amount="):
+			opts.amount = strings.TrimPrefix(a, "--amount=")
 		case a == "--mission":
 			v, err := need()
 			if err != nil {
@@ -336,6 +345,8 @@ Usage:
   clog split --session ID [--unrecorded N] [--op 10%|N] [--ways N] [--fee] [--json]
   clog split --trade N [--unrecorded N] [--op 10%|N] [--ways N] [--fee] [--json]
   clog missions [--status completed|abandoned|failed|accepted|deactivated|withdrawn] [--sort cost|payout|net] [--desc] [--json]
+  clog missions set-cost --mission ID --amount N
+  clog missions clear-cost --mission ID
   clog servers [--json] [--sort shard|name|region|joins|time|last|fps|frame|overruns|source] [--desc]
   clog status [--json]
   clog watch [--json]
@@ -664,7 +675,34 @@ func parseAmount(raw string) (int64, error) {
 	return split.ParseAmount(raw)
 }
 
-func cmdMissions(a *app.App, opts options) int {
+func cmdMissions(a *app.App, opts options, rest []string) int {
+	if len(rest) > 0 && (rest[0] == "set-cost" || rest[0] == "clear-cost") {
+		if opts.mission == "" {
+			fmt.Fprintln(os.Stderr, "usage: clog missions set-cost --mission ID --amount N")
+			return ExitUsage
+		}
+		if rest[0] == "clear-cost" {
+			if err := a.Store.ClearManualCost(opts.mission); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				return ExitError
+			}
+			return ExitOK
+		}
+		if opts.amount == "" {
+			fmt.Fprintln(os.Stderr, "usage: clog missions set-cost --mission ID --amount N")
+			return ExitUsage
+		}
+		amount, err := parseAmount(opts.amount)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return ExitUsage
+		}
+		if err := a.Store.SetManualCost(opts.mission, amount); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return ExitError
+		}
+		return ExitOK
+	}
 	list, err := a.Sessions(opts.since, opts.day, opts.channel)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)

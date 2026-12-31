@@ -561,3 +561,221 @@ func TestCrossSessionContractCostUsesAcceptance(t *testing.T) {
 		t.Fatalf("payout attached to %s", paySess)
 	}
 }
+
+func TestManualCostSurvivesReparseAndUpdatesPnL(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "Game.log")
+	raw, err := os.ReadFile(filepath.Join("..", "..", "testdata", "logs", "backup_build13486822_2026-12-29_101126_9c4e.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(src, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dbPath := filepath.Join(dir, "clog.db")
+	st, err := Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ImportPath(st, src); err != nil {
+		t.Fatal(err)
+	}
+	sessions, err := st.ListSessions(SessionFilter{})
+	if err != nil || len(sessions) != 1 || len(sessions[0].Missions) == 0 {
+		t.Fatalf("sessions %+v %v", sessions, err)
+	}
+	id := sessions[0].Missions[0].ID
+	sid := sessions[0].ID
+	if err := st.SetManualCost(id, 15000); err != nil {
+		t.Fatal(err)
+	}
+	got, err := st.GetSession(sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := missionByID(got, id)
+	if m.ContractCostAUEC == nil || *m.ContractCostAUEC != 15000 || m.CostSource != "manual" {
+		t.Fatalf("manual %+v", m)
+	}
+	if err := st.AddContractPnL(id, "cost"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetManualCost(id, 18000); err != nil {
+		t.Fatal(err)
+	}
+	// A later rematch must not replace the manual amount.
+	if _, err := st.db.Exec(`UPDATE missions SET contract_cost_auec=999, cost_source='api' WHERE session_id=? AND mission_id=?`, sid, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.ApplyWallet(sid); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	st, err = Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.db.Exec(`UPDATE imports SET parser_rev=1`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ImportPath(st, src); err != nil {
+		t.Fatal(err)
+	}
+	got, err = st.GetSession(sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m = missionByID(got, id)
+	if m.ContractCostAUEC == nil || *m.ContractCostAUEC != 18000 || m.CostSource != "manual" {
+		t.Fatalf("reparse lost manual cost %+v", m)
+	}
+	picks, err := st.ContractPicks()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sessions, err = st.ListSessions(SessionFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sessions = AttachContractPnL(sessions, picks)
+	found := false
+	for _, tr := range sessions[0].Trades {
+		if tr.Virtual && tr.MissionID == id && tr.Kind == "cost" && tr.AUEC == 18000 {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("pnl entry not updated: %+v", sessions[0].Trades)
+	}
+	if err := st.ClearManualCost(id); err != nil {
+		t.Fatal(err)
+	}
+	got, err = st.GetSession(sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m = missionByID(got, id)
+	if m.CostSource == "manual" {
+		t.Fatalf("clear left manual %+v", m)
+	}
+	picks, err = st.ContractPicks()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if picks[id+"\x00cost"] {
+		t.Fatal("clear left the P&L entry")
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSetManualCostKeepsConcurrentPayout(t *testing.T) {
+	dir := t.TempDir()
+	st, err := Open(filepath.Join(dir, "clog.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	accept := time.Date(2026, 12, 30, 5, 0, 0, 0, time.UTC)
+	sess := &parser.Session{
+		ID: "sess-manual", StartedAt: accept, EndedAt: accept.Add(time.Hour),
+		Missions: []parser.Mission{{
+			ID: "m-manual", Title: "Salvage", Status: "completed", AcceptedAt: accept, EndedAt: accept.Add(time.Minute),
+		}},
+	}
+	if err := st.UpsertSession(sess); err != nil {
+		t.Fatal(err)
+	}
+	// Telemetry settles the payout after a caller would have read the old row.
+	if _, err := st.db.Exec(`UPDATE missions SET payout_auec=40000, payout_source='api', payout_api_auec=40000, payout_mismatch=0 WHERE session_id=? AND mission_id=?`, sess.ID, "m-manual"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetManualCost("m-manual", 15000); err != nil {
+		t.Fatal(err)
+	}
+	got, err := st.GetSession(sess.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := missionByID(got, "m-manual")
+	if m.PayoutAUEC == nil || *m.PayoutAUEC != 40000 || m.PayoutSource != "api" {
+		t.Fatalf("payout overwritten: %+v", m)
+	}
+	if m.ContractCostAUEC == nil || *m.ContractCostAUEC != 15000 || m.CostSource != "manual" {
+		t.Fatalf("cost %+v", m)
+	}
+	if m.NetAUEC == nil || *m.NetAUEC != 25000 {
+		t.Fatalf("net %+v", m)
+	}
+}
+
+func TestManualCostSkipsCompletionOnlyRow(t *testing.T) {
+	dir := t.TempDir()
+	st, err := Open(filepath.Join(dir, "clog.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	accept := time.Date(2026, 12, 30, 4, 0, 0, 0, time.UTC)
+	done := accept.Add(2 * time.Hour)
+	first := &parser.Session{
+		ID: "sess-accept-manual", StartedAt: accept, EndedAt: accept.Add(time.Hour),
+		Missions: []parser.Mission{{ID: "m-split", Title: "Cross haul", Status: "accepted", AcceptedAt: accept}},
+	}
+	second := &parser.Session{
+		ID: "sess-done-manual", StartedAt: done, EndedAt: done.Add(time.Minute),
+		Missions: []parser.Mission{{ID: "m-split", Title: "m-split", Status: "completed", EndedAt: done}},
+	}
+	if err := st.UpsertSession(first); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpsertSession(second); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetManualCost("m-split", 15000); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.ApplyWallet(second.ID); err != nil {
+		t.Fatal(err)
+	}
+	doneSess, err := st.GetSession(second.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doneMission := missionByID(doneSess, "m-split")
+	if doneMission.CostSource == "manual" || doneMission.ContractCostAUEC != nil {
+		t.Fatalf("completion row took manual cost: %+v", doneMission)
+	}
+	acceptSess, err := st.GetSession(first.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	acceptMission := missionByID(acceptSess, "m-split")
+	if acceptMission.ContractCostAUEC == nil || *acceptMission.ContractCostAUEC != 15000 || acceptMission.CostSource != "manual" {
+		t.Fatalf("acceptance row %+v", acceptMission)
+	}
+	if err := st.SetManualCost("m-split", 18000); err != nil {
+		t.Fatal(err)
+	}
+	doneSess, err = st.GetSession(second.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doneMission = missionByID(doneSess, "m-split")
+	if doneMission.ContractCostAUEC != nil {
+		t.Fatalf("edit left a stale completion cost: %+v", doneMission)
+	}
+}
+
+func missionByID(sess *parser.Session, id string) parser.Mission {
+	for _, m := range sess.Missions {
+		if m.ID == id {
+			return m
+		}
+	}
+	return parser.Mission{}
+}

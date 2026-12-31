@@ -37,7 +37,7 @@ The desktop window title is **Citizen Log**. Title bar (right side, left to righ
 Version is injected at build time:
 
 ```bash
-go build -ldflags "-X github.com/mkronvold/clog/internal/version.Version=0.2.8" ...
+go build -ldflags "-X github.com/mkronvold/clog/internal/version.Version=0.2.9" ...
 ```
 
 Untagged local builds report `dev`.
@@ -47,14 +47,14 @@ Untagged local builds report `dev`.
 WebView2 is required at runtime. The Windows icon is embedded from `cmd/clog/rsrc_windows_amd64.syso` (generated from `build/windows/icon.ico`).
 
 ```bat
-go build -tags desktop,production -ldflags "-H windowsgui -X github.com/mkronvold/clog/internal/version.Version=0.2.8" -o clog.exe ./cmd/clog
+go build -tags desktop,production -ldflags "-H windowsgui -X github.com/mkronvold/clog/internal/version.Version=0.2.9" -o clog.exe ./cmd/clog
 ```
 
 ### Linux amd64 GUI
 
 ```bash
 sudo apt-get install gcc libgtk-3-dev libwebkit2gtk-4.1-dev
-CGO_ENABLED=1 go build -tags desktop,production,webkit2_41 -ldflags "-X github.com/mkronvold/clog/internal/version.Version=0.2.8" -o clog ./cmd/clog
+CGO_ENABLED=1 go build -tags desktop,production,webkit2_41 -ldflags "-X github.com/mkronvold/clog/internal/version.Version=0.2.9" -o clog ./cmd/clog
 ```
 
 The Linux window icon comes from `build/appicon.png`. A desktop entry is in `packaging/clog.desktop` with `packaging/clog.png`.
@@ -157,7 +157,7 @@ The GUI shows **Offline** when the telemetry port refuses the connection. `clog 
 
 Settings includes **UI scale**, from 50% to 200% in 5% steps, default 100%. The slider, number field, and **Reset to 100%** apply immediately to the desktop window and the browser UI. Ctrl+= or Ctrl++ zooms in, Ctrl+- zooms out, and Ctrl+0 resets. The value is stored as `ui_scale` in clog's `config.json`. `clog config set ui_scale 125` and `clog config get ui_scale` read and write the same setting. Card image copy stays at a fixed size.
 
-To cut a release, push a tag such as `v0.2.8`. The GitHub Actions workflow builds the Windows GUI exe, Linux GUI, and Linux CLI, then uploads those binaries plus `checksums.txt`.
+To cut a release, push a tag such as `v0.2.9`. The GitHub Actions workflow builds the Windows GUI exe, Linux GUI, and Linux CLI, then uploads those binaries plus `checksums.txt`.
 
 ## Telemetry passphrase
 
@@ -183,6 +183,8 @@ Shard codes map as follows: `use` US East, `euw` EU West, `ape` Asia Pacific Eas
 Contract cost is the wallet drop within about 10 seconds after accept. Payout prefers an `Awarded N aUEC` notice and otherwise uses the wallet rise after completion. A shop purchase, another contract, or an insurance claim in that window marks the amount ambiguous unless the other transaction's amount is known and can be subtracted. Without telemetry, cost stays empty. `clog missions --sort cost|payout|net` sorts those columns; missing values stay last.
 
 On the Missions tab, **+** adds a known cost or payout to the session trade P&L as a CONTRACT entry. **−** removes it. The same selection is stored in clog's database. `clog trades add-contract --mission ID --kind cost|payout` and `clog trades remove-contract --mission ID --kind cost|payout` change only clog's data.
+
+If the cost cell shows "—", unknown, or ambiguous, click it and enter the aUEC amount. Commas are accepted. Enter or the check mark saves it as `cost_source: manual`. Click a manual cost to edit it, or Reset to restore the matched or unknown value. A manual cost can be added to session P&L. Editing it updates that CONTRACT entry, and clearing it removes the entry when no matched cost remains. `clog missions set-cost --mission ID --amount N` and `clog missions clear-cost --mission ID` write only clog's database.
 
 ## Import
 

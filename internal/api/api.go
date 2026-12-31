@@ -143,6 +143,38 @@ func Handler(a *app.App) http.Handler {
 		}
 		writeJSON(w, map[string]any{"ok": true})
 	})
+	mux.HandleFunc("/api/missions/cost", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "POST only", 405)
+			return
+		}
+		if !guardMutation(w, r) {
+			return
+		}
+		var body struct {
+			MissionID string `json:"mission_id"`
+			Amount    *int64 `json:"amount"`
+			Clear     bool   `json:"clear"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		var err error
+		if body.Clear {
+			err = a.Store.ClearManualCost(body.MissionID)
+		} else if body.Amount == nil {
+			http.Error(w, "amount is required", 400)
+			return
+		} else {
+			err = a.Store.SetManualCost(body.MissionID, *body.Amount)
+		}
+		if err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		writeJSON(w, map[string]any{"ok": true})
+	})
 	mux.HandleFunc("/api/servers", func(w http.ResponseWriter, r *http.Request) {
 		list, err := sessionsFromReq(a, r)
 		if err != nil {

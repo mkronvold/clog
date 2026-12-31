@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.9
+
+- Click a missing, unknown, or ambiguous Missions cost, or a manual cost, to enter the amount by hand. Manual costs override a later wallet match, survive reparse and restart, and can be cleared back to the matched value. `clog missions set-cost` and `clog missions clear-cost` do the same.
+
 ## 0.2.8
 
 - Record a telemetry `uec_balance` series while the game is live and match contract accepts and completions to wallet changes. Known costs and payouts show on Missions as Cost, Payout, and Net, with the source. Missing values stay "—" / "no api". An "Awarded N aUEC" notice still supplies the payout when present.
