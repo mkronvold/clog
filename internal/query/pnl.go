@@ -165,6 +165,9 @@ func Servers(sessions []parser.Session) []ServerRow {
 	out := make([]ServerRow, 0, len(m))
 	for _, a := range m {
 		a.row.ServerFPS = a.fps
+		if a.row.ServerFPS.Samples == 0 {
+			a.row.ServerFPS.Source = "no api"
+		}
 		if a.name != "" {
 			n := a.name
 			a.row.ShardName = &n
@@ -207,6 +210,9 @@ func Regions(sessions []parser.Session) []RegionRow {
 	out := make([]RegionRow, 0, len(m))
 	for _, a := range m {
 		a.row.ServerFPS = a.fps
+		if a.row.ServerFPS.Samples == 0 {
+			a.row.ServerFPS.Source = "no api"
+		}
 		out = append(out, a.row)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Joins > out[j].Joins })
@@ -214,7 +220,7 @@ func Regions(sessions []parser.Session) []RegionRow {
 }
 
 func mergeFPS(dst *parser.FPSStats, src parser.FPSStats) {
-	if src.Samples == 0 {
+	if src.Samples == 0 || src.Source != "telemetry" {
 		return
 	}
 	if dst.Samples == 0 || src.Min < dst.Min {

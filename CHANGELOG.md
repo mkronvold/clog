@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.7
+
+- Server FPS comes only from the telemetry API. Game.log Population Manager `fps=` values are stored separately as `popmgr_fps` and are not shown as server FPS. Cached log-derived server FPS is dropped on load and reparse.
+
 ## 0.2.6
 
 - Session and trade cards use one three-line header: the time range and profit, then location pills, then an uppercase summary. The session ID is no longer shown on the card.

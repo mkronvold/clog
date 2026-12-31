@@ -7,24 +7,26 @@ import (
 
 // Session is one game launch, corresponding to one Game.log or backup log.
 type Session struct {
-	ID          string       `json:"id"`
-	SourcePath  string       `json:"source_path"`
-	SourceName  string       `json:"source_name"`
-	SessionUUID string       `json:"session_uuid,omitempty"`
-	StartedAt   time.Time    `json:"started_at"`
-	EndedAt     time.Time    `json:"ended_at,omitempty"`
-	DurationSec int64        `json:"duration_sec"`
-	LocalOffset int          `json:"local_offset_sec"`
-	Build       string       `json:"build,omitempty"`
-	Version     string       `json:"version,omitempty"`
-	Branch      string       `json:"branch,omitempty"`
-	Channel     string       `json:"channel,omitempty"`
-	Ended       string       `json:"ended"` // normal, crash, unknown, running
-	QuitReason  string       `json:"quit_reason,omitempty"`
-	Player      string       `json:"player,omitempty"`
-	System      SystemInfo   `json:"system"`
-	Perf        PerfInfo     `json:"perf"`
-	ServerFPS   FPSStats     `json:"server_fps,omitempty"`
+	ID          string     `json:"id"`
+	SourcePath  string     `json:"source_path"`
+	SourceName  string     `json:"source_name"`
+	SessionUUID string     `json:"session_uuid,omitempty"`
+	StartedAt   time.Time  `json:"started_at"`
+	EndedAt     time.Time  `json:"ended_at,omitempty"`
+	DurationSec int64      `json:"duration_sec"`
+	LocalOffset int        `json:"local_offset_sec"`
+	Build       string     `json:"build,omitempty"`
+	Version     string     `json:"version,omitempty"`
+	Branch      string     `json:"branch,omitempty"`
+	Channel     string     `json:"channel,omitempty"`
+	Ended       string     `json:"ended"` // normal, crash, unknown, running
+	QuitReason  string     `json:"quit_reason,omitempty"`
+	Player      string     `json:"player,omitempty"`
+	System      SystemInfo `json:"system"`
+	Perf        PerfInfo   `json:"perf"`
+	ServerFPS   FPSStats   `json:"server_fps,omitempty"`
+	// PopMgrFPS is the Game.log Population Manager fps= value. It is not server FPS.
+	PopMgrFPS   FPSStats     `json:"popmgr_fps,omitempty"`
 	Shards      []ShardJoin  `json:"shards"`
 	Disconnects []Disconnect `json:"disconnects"`
 	Trades      []Trade      `json:"trades"`
@@ -54,9 +56,8 @@ type PerfInfo struct {
 	FPSMax       float64 `json:"fps_max,omitempty"`
 	FPSAvg       float64 `json:"fps_avg,omitempty"`
 	FPSSamples   int     `json:"fps_samples,omitempty"`
-	// FPS* above are Population Manager server FPS samples from Game.log, not client FPS.
-	WorkingSetMB int `json:"working_set_mb,omitempty"`
-	PeakCommitMB int `json:"peak_commit_mb,omitempty"`
+	WorkingSetMB int     `json:"working_set_mb,omitempty"`
+	PeakCommitMB int     `json:"peak_commit_mb,omitempty"`
 }
 
 type ShardJoin struct {
@@ -71,6 +72,7 @@ type ShardJoin struct {
 	Port        int       `json:"port,omitempty"`
 	Again       bool      `json:"again"`
 	ServerFPS   FPSStats  `json:"server_fps,omitempty"`
+	PopMgrFPS   FPSStats  `json:"popmgr_fps,omitempty"`
 	// ShardName is the telemetry display name. Empty when telemetry never supplied one.
 	ShardName       string `json:"shard_name"`
 	ShardNameSource string `json:"shard_name_source,omitempty"`
@@ -97,6 +99,7 @@ func (s ShardJoin) MarshalJSON() ([]byte, error) {
 		Port            int       `json:"port,omitempty"`
 		Again           bool      `json:"again"`
 		ServerFPS       FPSStats  `json:"server_fps,omitempty"`
+		PopMgrFPS       FPSStats  `json:"popmgr_fps,omitempty"`
 		ShardName       *string   `json:"shard_name"`
 		ShardNameSource string    `json:"shard_name_source"`
 	}
@@ -114,7 +117,7 @@ func (s ShardJoin) MarshalJSON() ([]byte, error) {
 	return json.Marshal(out{
 		Shard: s.Shard, Region: short, RegionCode: s.Region, RegionShort: short, RegionName: s.RegionName,
 		JoinedAt: s.JoinedAt, LeftAt: s.LeftAt, DurationSec: s.DurationSec,
-		Address: s.Address, Port: s.Port, Again: s.Again, ServerFPS: s.ServerFPS,
+		Address: s.Address, Port: s.Port, Again: s.Again, ServerFPS: s.ServerFPS, PopMgrFPS: s.PopMgrFPS,
 		ShardName: name, ShardNameSource: source,
 	})
 }
@@ -127,9 +130,9 @@ func (s ShardJoin) DisplayShardName() string {
 	return "no api"
 }
 
-// FPSStats is a running average of SERVER frames per second.
-// Source is "telemetry" (game.debug.server.fps) or "log" (Population Manager Stats).
-// Client FPS is never stored here.
+// FPSStats is a running average of server frames per second from the telemetry API
+// (game.debug.server.fps). Source is "telemetry", or "no api" when the API has no samples.
+// Population Manager log values and client FPS are never stored here.
 type FPSStats struct {
 	Avg     float64 `json:"avg,omitempty"`
 	Min     float64 `json:"min,omitempty"`
@@ -148,7 +151,8 @@ type FPSStats struct {
 	HitchInit bool   `json:"hitch_init,omitempty"`
 }
 
-// AddSample folds one server FPS reading into the running stats.
+// AddSample folds one telemetry server FPS reading into the running stats.
+// Values are stored unchanged, including readings above 30.
 func (s *FPSStats) AddSample(fps float64, source string) {
 	if fps <= 0 {
 		return
@@ -163,7 +167,7 @@ func (s *FPSStats) AddSample(fps float64, source string) {
 	s.Samples++
 	s.Avg = total / float64(s.Samples)
 	if source != "" {
-		if s.Source == "" {
+		if s.Source == "" || s.Source == "no api" {
 			s.Source = source
 		} else if s.Source != source {
 			s.Source = "mixed"

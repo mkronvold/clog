@@ -36,7 +36,7 @@ The desktop window title is **Citizen Log**. Title bar (right side, left to righ
 Version is injected at build time:
 
 ```bash
-go build -ldflags "-X github.com/mkronvold/clog/internal/version.Version=0.2.6" ...
+go build -ldflags "-X github.com/mkronvold/clog/internal/version.Version=0.2.7" ...
 ```
 
 Untagged local builds report `dev`.
@@ -46,14 +46,14 @@ Untagged local builds report `dev`.
 WebView2 is required at runtime. The Windows icon is embedded from `cmd/clog/rsrc_windows_amd64.syso` (generated from `build/windows/icon.ico`).
 
 ```bat
-go build -tags desktop,production -ldflags "-H windowsgui -X github.com/mkronvold/clog/internal/version.Version=0.2.6" -o clog.exe ./cmd/clog
+go build -tags desktop,production -ldflags "-H windowsgui -X github.com/mkronvold/clog/internal/version.Version=0.2.7" -o clog.exe ./cmd/clog
 ```
 
 ### Linux amd64 GUI
 
 ```bash
 sudo apt-get install gcc libgtk-3-dev libwebkit2gtk-4.1-dev
-CGO_ENABLED=1 go build -tags desktop,production,webkit2_41 -ldflags "-X github.com/mkronvold/clog/internal/version.Version=0.2.6" -o clog ./cmd/clog
+CGO_ENABLED=1 go build -tags desktop,production,webkit2_41 -ldflags "-X github.com/mkronvold/clog/internal/version.Version=0.2.7" -o clog ./cmd/clog
 ```
 
 The Linux window icon comes from `build/appicon.png`. A desktop entry is in `packaging/clog.desktop` with `packaging/clog.png`.
@@ -117,7 +117,7 @@ Timestamps are RFC3339 with the machine's local offset. Trade and mission rows i
 
 `trades --json` includes `trades`, `pnl_by_day`, `pnl_by_session`, `pnl_runs`, and `view` for the selected `--by` mode. Session and trade-run objects include both totals (`cost`, `sale`, `profit`, `margin`) and `auec_per_hour`.
 
-`servers --json` includes per-shard and per-region `server_fps` (`avg`, `min`, `max`, `samples`, `source`, and when telemetry supplied them `worst_frame_ms`, `overruns`, `frame_samples`). `source` is `telemetry`, `log`, or `mixed`. Client FPS is never reported as server FPS. Each server row includes `shard_name` (string or null) and `shard_name_source` (`telemetry` or `no api`).
+`servers --json` includes per-shard and per-region `server_fps` (`avg`, `min`, `max`, `samples`, `source`, and when telemetry supplied them `worst_frame_ms`, `overruns`, `frame_samples`). `source` is `telemetry`, or `no api` when the telemetry API has no samples. Client FPS is never reported as server FPS. Each server row includes `shard_name` (string or null) and `shard_name_source` (`telemetry` or `no api`). Population Manager `fps=` values, when present, are stored separately as `popmgr_fps` and are not server FPS.
 
 `status --json` returns quickly. Channel and shader-cache sizes are cached and refreshed in the background about hourly.
 
@@ -138,7 +138,7 @@ The 29 Dec fixture run is 23:08 to 00:22 local (about 74 min) with profit 1,024,
 
 The Telemetry API exposes `game.debug.server` (`ServerPerformance`: mean server FPS, shortest/longest server frame time, and hitch/overrun count). While telemetry is connected, clog samples that object about every 8 seconds and keeps per session and per shard visit: average FPS, minimum FPS, worst (longest) frame time, and total overrun frames. Overruns are attributed from the hitch counter delta after the first sample.
 
-Game.log `<Population Manager Stats> ... fps=48.0/20 ...` is the fallback. The first number is measured **server** FPS; the second is the server FPS target (typically 20). Those lines come from the server-side population manager. They are not client FPS. Log-sourced rows have FPS only; worst frame time and overruns stay empty, and the source is labeled `log`.
+Game.log `<Population Manager Stats> ... fps=50.0/20 ...` is not server FPS. Those values commonly sit near 48 to 60 even though server FPS is capped at 30. clog keeps them only as `popmgr_fps` and does not show them as server FPS. When the telemetry API has no server samples, the UI and CLI show `—` and source `no api`.
 
 Friendly shard names come from telemetry `shard_name` (for example `majestic_galaxy`), matched to a join by `shard_id`. Game.log does not contain the friendly name. JSON uses `shard_name: null` and `shard_name_source: "no api"` when telemetry never supplied a name. The UI and CLI show the literal `no api` in that case. When a name arrives, `shard_name_source` is `telemetry`.
 
@@ -156,7 +156,7 @@ The GUI shows **Offline** when the telemetry port refuses the connection. `clog 
 
 Settings includes **UI scale**, from 50% to 200% in 5% steps, default 100%. The slider, number field, and **Reset to 100%** apply immediately to the desktop window and the browser UI. Ctrl+= or Ctrl++ zooms in, Ctrl+- zooms out, and Ctrl+0 resets. The value is stored as `ui_scale` in clog's `config.json`. `clog config set ui_scale 125` and `clog config get ui_scale` read and write the same setting. Card image copy stays at a fixed size.
 
-To cut a release, push a tag such as `v0.2.6`. The GitHub Actions workflow builds the Windows GUI exe, Linux GUI, and Linux CLI, then uploads those binaries plus `checksums.txt`.
+To cut a release, push a tag such as `v0.2.7`. The GitHub Actions workflow builds the Windows GUI exe, Linux GUI, and Linux CLI, then uploads those binaries plus `checksums.txt`.
 
 ## Telemetry passphrase
 

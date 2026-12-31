@@ -437,7 +437,7 @@ function telemetryLabel(t) {
   return status;
 }
 function fpsLabel(s) {
-  if (!s || !s.samples) return "—";
+  if (!s || !s.samples || s.source !== "telemetry") return "—";
   let out = `FPS ${Number(s.avg || 0).toFixed(1)} avg / ${Number(s.min || 0).toFixed(1)} min`;
   if (s.frame_samples) {
     out += `, worst ${Math.round(s.worst_frame_ms || 0)} ms, ${s.overruns || 0} overruns`;
@@ -494,14 +494,14 @@ async function renderOverview() {
       <div class="card"><h3>Screenshots</h3><div class="big">${o.screenshots || 0}</div></div>
       <div class="card"><h3>Live process</h3><div class="big">${m.game_running ? (m.process_cpu_percent||0).toFixed(0) + "% CPU" : "—"}</div><div class="muted">${m.game_running ? (m.process_ram_mb||0).toFixed(0) + " MB RAM" : "not running"}</div></div>
       <div class="card"><h3>GPU</h3><div class="big">${m.gpu_percent ? m.gpu_percent.toFixed(0) + "%" : (sys.gpu || "—")}</div><div class="muted">${sys.vram_mb ? sys.vram_mb + " MB VRAM" : ""}</div></div>
-      <div class="card"><h3>Server FPS</h3><div class="big">${sf.samples ? Number(sf.avg).toFixed(1) : (t.server_fps ? Number(t.server_fps).toFixed(1) : "—")}</div><div class="muted">${fpsLabel(sf)}${t.fps ? " · client " + t.fps.toFixed(0) : ""}</div></div>
+      <div class="card"><h3>Server FPS</h3><div class="big">${sf.samples && sf.source === "telemetry" ? Number(sf.avg).toFixed(1) : "—"}</div><div class="muted">${fpsLabel(sf)}${t.fps ? " · client " + t.fps.toFixed(0) : ""}</div></div>
       <div class="card"><h3>Telemetry</h3><div class="big telemetry-status">${escapeHTML(telemetryLabel(t))}</div><div class="muted">${escapeHTML(t.location || t.shard || "")}</div></div>
     </div>
     <div class="card" style="margin-top:12px">
       <h3>System</h3>
       <div>${sys.cpu || "—"} · ${sys.cpu_logical || "?"} threads · ${sys.ram_mb || "?"} MB RAM</div>
       <div class="muted">${sys.os || ""} · ${sys.resolution || ""} · GPU ${sys.gpu || "—"}</div>
-      <div class="muted">Log server FPS ${fmtNum(perf.fps_min)}–${fmtNum(perf.fps_max)} avg ${fmtNum(perf.fps_avg)} · level load ${fmtNum(perf.level_load_sec)}s · PSO ${fmtNum(perf.pso_cache_sec)}s</div>
+      <div class="muted">level load ${fmtNum(perf.level_load_sec)}s · PSO ${fmtNum(perf.pso_cache_sec)}s</div>
     </div>`;
 }
 
@@ -528,7 +528,7 @@ function sessionHTML(s) {
   const ended = s.ended === "crash" ? `<span class="tag crash">crash</span>` : `<span class="tag ok">${s.ended || ""}</span>`;
   const shards = (s.shards || []).map((sh) => {
     const again = sh.again ? `<span class="tag">again</span>` : "";
-    const fps = sh.server_fps && sh.server_fps.samples ? ` · server FPS ${Number(sh.server_fps.avg).toFixed(1)} (${sh.server_fps.source})` : "";
+    const fps = sh.server_fps && sh.server_fps.samples && sh.server_fps.source === "telemetry" ? ` · server FPS ${Number(sh.server_fps.avg).toFixed(1)} (${sh.server_fps.source})` : "";
     return `<div class="nested">${localTime(sh.joined_at)} · ${sh.shard} · ${escapeHTML(shardNameLabel(sh))} · ${escapeHTML(regionLabel(sh))} · ${fmtDur(sh.duration_sec)} ${again}${fps}</div>`;
   }).join("");
   const discs = (s.disconnects || []).map((d) => `<div class="nested">${localTime(d.at)} · ${d.message}</div>`).join("");
@@ -1447,7 +1447,7 @@ async function renderServers() {
   $("view-servers").innerHTML = `
     <div class="card" style="margin-bottom:12px"><h3>Regions</h3>
       <table><thead><tr><th>Region</th><th class="num">Joins</th><th>Time</th><th>Avg server FPS</th><th>Source</th></tr></thead>
-      <tbody>${regions.map((r) => `<tr><td>${escapeHTML(regionLabel(r))}</td><td class="num">${r.joins}</td><td>${fmtDur(r.total_sec)}</td><td>${fpsLabel(r.server_fps)}</td><td>${(r.server_fps||{}).source || ""}</td></tr>`).join("")}</tbody></table>
+      <tbody>${regions.map((r) => `<tr><td>${escapeHTML(regionLabel(r))}</td><td class="num">${r.joins}</td><td>${fmtDur(r.total_sec)}</td><td>${fpsLabel(r.server_fps)}</td><td>${(r.server_fps||{}).source || "no api"}</td></tr>`).join("")}</tbody></table>
     </div>
     <div class="card"><h3>Shards</h3>
       <table><thead><tr>${head}</tr></thead>
@@ -1455,7 +1455,7 @@ async function renderServers() {
         const fps = s.server_fps || {};
         const frame = fps.frame_samples ? Math.round(fps.worst_frame_ms || 0) : "—";
         const over = fps.frame_samples ? (fps.overruns || 0) : "—";
-        return `<tr><td>${s.shard}</td><td>${escapeHTML(shardNameLabel(s))}</td><td>${escapeHTML(regionLabel(s))}</td><td class="num">${s.joins}</td><td>${fmtDur(s.total_sec)}</td><td>${localStamp(s.last_joined)}</td><td>${fpsLabel(s.server_fps)}</td><td class="num">${frame}</td><td class="num">${over}</td><td>${fps.source || ""}</td></tr>`;
+        return `<tr><td>${s.shard}</td><td>${escapeHTML(shardNameLabel(s))}</td><td>${escapeHTML(regionLabel(s))}</td><td class="num">${s.joins}</td><td>${fmtDur(s.total_sec)}</td><td>${localStamp(s.last_joined)}</td><td>${fpsLabel(s.server_fps)}</td><td class="num">${frame}</td><td class="num">${over}</td><td>${(s.server_fps && s.server_fps.source) || "no api"}</td></tr>`;
       }).join("")}</tbody></table>
     </div>`;
   $("view-servers").querySelectorAll("th.sortable").forEach((th) => {

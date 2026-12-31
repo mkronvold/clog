@@ -393,17 +393,22 @@ func (a *App) Status() Status {
 				st.ShardName = &name
 				st.ShardNameSource = "telemetry"
 			}
-			if sess.Shards[n-1].ServerFPS.Samples > 0 {
-				st.ServerFPS = sess.Shards[n-1].ServerFPS
-			}
+			// Always take the current shard, even with zero samples, so a hop
+			// from A to B cannot keep A's (or the session-wide) FPS. The live
+			// telemetry fallback below then supplies B's reading.
+			st.ServerFPS = sess.Shards[n-1].ServerFPS
 		}
 		if sess.Channel != "" {
 			st.Channel = sess.Channel
 		}
 	}
-	if st.Telemetry.ServerFPS > 0 {
-		st.ServerFPS.Avg = st.Telemetry.ServerFPS
-		if st.ServerFPS.Source == "" {
+	if st.ServerFPS.Samples == 0 {
+		st.ServerFPS = parser.FPSStats{Source: "no api"}
+		if st.Telemetry.ServerFPS > 0 {
+			st.ServerFPS.Avg = st.Telemetry.ServerFPS
+			st.ServerFPS.Min = st.Telemetry.ServerFPS
+			st.ServerFPS.Max = st.Telemetry.ServerFPS
+			st.ServerFPS.Samples = 1
 			st.ServerFPS.Source = "telemetry"
 		}
 	}
@@ -427,12 +432,10 @@ func (a *App) Overview() Overview {
 		ov.Build = sess.Build
 		ov.Version = parser.DisplayVersion(sess)
 		ov.Branch = sess.Branch
-		if sess.ServerFPS.Samples > 0 {
-			ov.Perf.FPSAvg = sess.ServerFPS.Avg
-			ov.Perf.FPSMin = sess.ServerFPS.Min
-			ov.Perf.FPSMax = sess.ServerFPS.Max
-			ov.Perf.FPSSamples = sess.ServerFPS.Samples
-		}
+		ov.Perf.FPSAvg = 0
+		ov.Perf.FPSMin = 0
+		ov.Perf.FPSMax = 0
+		ov.Perf.FPSSamples = 0
 	}
 	return ov
 }
