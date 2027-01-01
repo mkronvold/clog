@@ -37,7 +37,7 @@ func TestSortServersDefaultLastJoined(t *testing.T) {
 func TestSortServersVersionMissingLast(t *testing.T) {
 	rows := []ServerRow{
 		{Shard: "none"},
-		{Shard: "built", Version: "10724199"},
+		{Shard: "built", Version: "5.0.0"},
 	}
 	SortServers(rows, "version", false)
 	if rows[0].Shard != "built" || rows[1].Version != "" {

@@ -57,7 +57,9 @@ type MissionRow struct {
 type ServerRow struct {
 	Shard           string          `json:"shard"`
 	ShardDisplay    string          `json:"shard_display"`
+	Build           string          `json:"build,omitempty"`
 	Version         string          `json:"version,omitempty"`
+	BuildFromName   string          `json:"build_from_name,omitempty"`
 	Region          string          `json:"region"`
 	RegionName      string          `json:"region_name"`
 	RegionShort     string          `json:"region_short,omitempty"`
@@ -163,8 +165,28 @@ func Servers(sessions []parser.Session) []ServerRow {
 		for _, sh := range s.Shards {
 			a := m[sh.Shard]
 			if a == nil {
+				build, ver, fromName := sh.Build, sh.Version, sh.BuildFromName
+				if build == "" {
+					build = s.Build
+				}
+				if build == "" {
+					build = parser.ShardBuild(sh.Shard)
+				}
+				if ver == "" {
+					ver = parser.DisplayVersion(&s)
+				}
+				if ver == "" {
+					ver = parser.ShardVersion(sh.Shard)
+				}
+				if fromName == "" {
+					fromName = parser.ShardBuild(sh.Shard)
+				}
+				if s.Build != "" && fromName == s.Build {
+					fromName = ""
+				}
 				a = &agg{row: ServerRow{
-					Shard: sh.Shard, ShardDisplay: parser.ShardDisplay(sh.Shard), Version: parser.ShardVersion(sh.Shard),
+					Shard: sh.Shard, ShardDisplay: parser.ShardDisplay(sh.Shard),
+					Build: build, Version: ver, BuildFromName: fromName,
 					Region: parser.RegionShort(sh.Region), RegionName: sh.RegionName,
 					RegionShort: parser.RegionShort(sh.Region),
 				}}

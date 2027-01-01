@@ -667,6 +667,7 @@ func (s *Store) loadChildren(sess *parser.Session) error {
 		sess.WalletMoves = append(sess.WalletMoves, mv)
 	}
 	rows.Close()
+	parser.ApplyShardLabels(sess)
 	return nil
 }
 

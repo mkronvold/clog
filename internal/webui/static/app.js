@@ -1693,6 +1693,7 @@ async function renderMissions() {
 
 const shardCols = [
   ["shard", "Shard"],
+  ["build", "Build"],
   ["version", "Version"],
   ["name", "Name"],
   ["region", "Region"],
@@ -1729,7 +1730,8 @@ async function renderServers() {
         const frame = fps.frame_samples ? Math.round(fps.worst_frame_ms || 0) : "—";
         const over = fps.frame_samples ? (fps.overruns || 0) : "—";
         const ver = s.version ? escapeHTML(s.version) : "—";
-        return `<tr><td title="${escapeAttr(s.shard)}">${escapeHTML(shardDisplay(s.shard, s))}</td><td>${ver}</td><td>${escapeHTML(shardNameLabel(s))}</td><td>${escapeHTML(regionLabel(s))}</td><td class="num">${s.joins}</td><td>${fmtDur(s.total_sec)}</td><td>${localStamp(s.last_joined)}</td><td>${fpsLabel(s.server_fps)}</td><td class="num">${frame}</td><td class="num">${over}</td><td>${(s.server_fps && s.server_fps.source) || "no api"}</td></tr>`;
+        const build = s.build ? escapeHTML(s.build) : "—";
+        return `<tr><td title="${escapeAttr(s.shard)}">${escapeHTML(shardDisplay(s.shard, s))}</td><td>${build}</td><td>${ver}</td><td>${escapeHTML(shardNameLabel(s))}</td><td>${escapeHTML(regionLabel(s))}</td><td class="num">${s.joins}</td><td>${fmtDur(s.total_sec)}</td><td>${localStamp(s.last_joined)}</td><td>${fpsLabel(s.server_fps)}</td><td class="num">${frame}</td><td class="num">${over}</td><td>${(s.server_fps && s.server_fps.source) || "no api"}</td></tr>`;
       }).join("")}</tbody></table>
     </div>`;
   $("view-servers").querySelectorAll("th.sortable").forEach((th) => {

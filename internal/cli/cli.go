@@ -353,7 +353,7 @@ Usage:
   clog missions [--status completed|abandoned|failed|accepted|deactivated|withdrawn] [--sort cost|payout|net] [--desc] [--json]
   clog missions set-cost --mission ID --amount N
   clog missions clear-cost --mission ID
-  clog servers [--json] [--sort shard|name|region|joins|time|last|fps|frame|overruns|source|version] [--desc]
+  clog servers [--json] [--sort shard|name|region|joins|time|last|fps|frame|overruns|source|build|version] [--desc]
   clog status [--json]
   clog watch [--json]
   clog import [dir]
@@ -818,7 +818,7 @@ func cmdServers(a *app.App, opts options) int {
 		return writeJSON(map[string]any{"servers": servers, "regions": regions})
 	}
 	w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(w, "SHARD\tVERSION\tNAME\tREGION\tJOINS\tTIME\tSERVER FPS\tSOURCE")
+	fmt.Fprintln(w, "SHARD\tBUILD\tVERSION\tNAME\tREGION\tJOINS\tTIME\tSERVER FPS\tSOURCE")
 	for _, s := range servers {
 		name := "no api"
 		if s.ShardName != nil && *s.ShardName != "" {
@@ -828,11 +828,15 @@ func cmdServers(a *app.App, opts options) int {
 		if ver == "" {
 			ver = "—"
 		}
+		build := s.Build
+		if build == "" {
+			build = "—"
+		}
 		label := s.ShardDisplay
 		if label == "" {
 			label = s.Shard
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%d\t%s\t%s\t%s\n", label, ver, name, s.RegionShort, s.Joins, parser.FormatDuration(s.TotalSec), fmtFPS(s.ServerFPS), fpsSource(s.ServerFPS))
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%d\t%s\t%s\t%s\n", label, build, ver, name, s.RegionShort, s.Joins, parser.FormatDuration(s.TotalSec), fmtFPS(s.ServerFPS), fpsSource(s.ServerFPS))
 	}
 	w.Flush()
 	fmt.Println()

@@ -46,6 +46,8 @@ func serverMissing(r ServerRow, col string) bool {
 		return r.ServerFPS.Source == "" || r.ServerFPS.Source == "no api" || r.ServerFPS.Samples == 0
 	case "version":
 		return r.Version == ""
+	case "build":
+		return r.Build == ""
 	default:
 		return false
 	}
@@ -82,6 +84,8 @@ func compareServer(a, b ServerRow, col string) int {
 		return strings.Compare(a.ServerFPS.Source, b.ServerFPS.Source)
 	case "version":
 		return strings.Compare(a.Version, b.Version)
+	case "build":
+		return strings.Compare(a.Build, b.Build)
 	default:
 		return cmpInt(a.Joins, b.Joins)
 	}

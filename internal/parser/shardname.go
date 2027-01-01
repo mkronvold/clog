@@ -6,67 +6,85 @@ import (
 	"unicode"
 )
 
-// ShardDisplay returns a friendly server label. The raw shard id is unchanged.
+// ShardParts is the parsed form of a shard id.
+type ShardParts struct {
+	Display string
+	Build   string
+	Version string
+	Shard   string
+	OK      bool
+}
+
+// ShardDisplay returns env, region, and the trailing shard number.
 // If the id does not parse, the raw name is returned.
 func ShardDisplay(shard string) string {
-	display, _ := ParseShardName(shard)
-	return display
+	p := ParseShardName(shard)
+	if !p.OK {
+		return shard
+	}
+	return p.Display
 }
 
-// ShardVersion returns the build/version parsed from a shard id, or "" when none parses.
+// ShardBuild returns the build parsed from a shard id, or "" when none parses.
+func ShardBuild(shard string) string {
+	return ParseShardName(shard).Build
+}
+
+// ShardVersion returns the sc_alpha release parsed from a shard id, or "" when none parses.
 func ShardVersion(shard string) string {
-	_, version := ParseShardName(shard)
-	return version
+	return ParseShardName(shard).Version
 }
 
-// ParseShardName turns ids such as pub_euw1b_10724199_230 into
-// "PU EU West 230 (ver. 10724199)" and the version "10724199".
-func ParseShardName(shard string) (display, version string) {
+// ParseShardName reads ids such as pub_euw1b_10724199_230.
+// The final trailing integer is always the shard number.
+func ParseShardName(shard string) ShardParts {
 	parts := strings.Split(shard, "_")
 	if len(parts) < 4 {
-		return shard, ""
+		return ShardParts{Display: shard}
 	}
 	env := shardEnv(parts[0])
 	region := shardRegion(parts[1])
-	if env == "" || region == "" {
-		return shard, ""
+	if env == "" || region == "" || !isDigits(parts[len(parts)-1]) {
+		return ShardParts{Display: shard}
 	}
+	shardNum := parts[len(parts)-1]
 	i := 2
-	if i+1 < len(parts) && parts[i] == "sc" && parts[i+1] == "alpha" {
+	version := ""
+	if i+1 < len(parts)-1 && parts[i] == "sc" && parts[i+1] == "alpha" {
 		i += 2
-	}
-	buildAt := -1
-	for j := i; j < len(parts); j++ {
-		if isBuildID(parts[j]) {
-			buildAt = j
-			break
+		if i < len(parts)-1 && isDigits(parts[i]) {
+			version = releaseVersion(parts[i])
+			i++
 		}
 	}
-	if buildAt < 0 {
-		return shard, ""
-	}
-	shardNum := ""
-	for j := i; j < buildAt; j++ {
-		if isDigits(parts[j]) {
-			shardNum = parts[j]
-			break
+	build := ""
+	for j := i; j < len(parts)-1; j++ {
+		if !isBuildID(parts[j]) {
+			continue
 		}
-	}
-	ver := []string{parts[buildAt]}
-	j := buildAt + 1
-	for j < len(parts) && !isDigits(parts[j]) {
-		ver = append(ver, parts[j])
-		j++
-	}
-	version = strings.Join(ver, "_")
-	if shardNum == "" {
-		// Simple form: build first, trailing integer is the shard.
-		if j >= len(parts) || !isDigits(parts[len(parts)-1]) {
-			return shard, ""
+		toks := []string{parts[j]}
+		for k := j + 1; k < len(parts)-1 && !isDigits(parts[k]); k++ {
+			toks = append(toks, parts[k])
 		}
-		shardNum = parts[len(parts)-1]
+		build = strings.Join(toks, "_")
+		break
 	}
-	return fmt.Sprintf("%s %s %s (ver. %s)", env, region, shardNum, version), version
+	return ShardParts{
+		Display: fmt.Sprintf("%s %s %s", env, region, shardNum),
+		Build:   build,
+		Version: version,
+		Shard:   shardNum,
+		OK:      true,
+	}
+}
+
+// releaseVersion turns sc_alpha digits into a dotted release.
+// Three digits are X.Y.Z. Four digits stay raw because 4101 could be 4.10.1 or 41.0.1.
+func releaseVersion(digits string) string {
+	if len(digits) == 3 {
+		return fmt.Sprintf("%c.%c.%c", digits[0], digits[1], digits[2])
+	}
+	return digits
 }
 
 func shardEnv(prefix string) string {
@@ -90,28 +108,17 @@ func shardEnv(prefix string) string {
 
 func shardRegion(token string) string {
 	code := strings.ToLower(token)
-	// Strip a trailing zone digit and letter, e.g. use1b -> use, apse2b -> apse.
-	trimmed := strings.TrimRightFunc(code, func(r rune) bool {
-		return unicode.IsDigit(r) || (r >= 'a' && r <= 'z')
-	})
-	// TrimRightFunc stops at the first non-matching rune from the right, so
-	// use1b loses b then 1 and leaves use. A token that is only letters stays.
-	if trimmed == "" {
-		trimmed = code
-	}
-	// If the token had no zone suffix, TrimRightFunc still strips trailing letters.
-	// Recompute from the cloud-region prefix instead.
 	base := code
 	for len(base) > 0 {
 		r := rune(base[len(base)-1])
-		if unicode.IsDigit(r) || (r >= 'a' && r <= 'z' && len(base) > 0 && hasDigitBeforeSuffix(base)) {
+		if unicode.IsDigit(r) || (r >= 'a' && r <= 'z' && hasDigitBeforeSuffix(base)) {
 			base = base[:len(base)-1]
 			continue
 		}
 		break
 	}
 	switch {
-	case strings.HasPrefix(base, "apse") || base == "apse":
+	case strings.HasPrefix(base, "apse"):
 		return "AU"
 	case strings.HasPrefix(base, "ape"):
 		return "AP East"
@@ -129,7 +136,6 @@ func shardRegion(token string) string {
 }
 
 func hasDigitBeforeSuffix(base string) bool {
-	// use1b: trailing letter is a zone suffix only when a digit precedes it.
 	if len(base) < 2 {
 		return false
 	}
@@ -154,4 +160,29 @@ func isDigits(s string) bool {
 		}
 	}
 	return true
+}
+
+// ApplyShardLabels fills display, build, and version on each join.
+// Log or API values win; a conflicting name-derived build is kept as build_from_name.
+func ApplyShardLabels(s *Session) {
+	if s == nil {
+		return
+	}
+	logVersion := DisplayVersion(s)
+	for i := range s.Shards {
+		sh := &s.Shards[i]
+		parts := ParseShardName(sh.Shard)
+		sh.ShardDisplay = ShardDisplay(sh.Shard)
+		sh.BuildFromName = parts.Build
+		if s.Build != "" {
+			sh.Build = s.Build
+		} else {
+			sh.Build = parts.Build
+		}
+		if logVersion != "" {
+			sh.Version = logVersion
+		} else {
+			sh.Version = parts.Version
+		}
+	}
 }

@@ -288,6 +288,7 @@ func (b *Builder) Finish() *Session {
 	if len(s.Shards) == 1 && s.Shards[0].PopMgrFPS.Samples == 0 && s.PopMgrFPS.Samples > 0 {
 		s.Shards[0].PopMgrFPS = s.PopMgrFPS
 	}
+	ApplyShardLabels(&s)
 	if s.SessionUUID != "" {
 		s.ID = s.SessionUUID
 	} else {

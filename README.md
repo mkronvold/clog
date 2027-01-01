@@ -17,7 +17,7 @@ If an older `sclog` config directory exists and no `clog` directory does, Citize
 - While telemetry is live, stores `uec_balance` and matches contract accepts and completions to wallet changes. Missions show Cost, Payout, and Net. A known amount can be added to that session's trade P&L
 - Shows overview stats: system header, server FPS, channel size, shader cache, disk free, screenshots, live process metrics
 - History lists each session's shard joins, completed contracts, and commodity buys and sells. A dot hides a line without changing totals. `clog history` prints the same list and omits hidden rows unless `--all` is set
-- Servers show a friendly shard name and a Version column parsed from the shard id. The default sort is last joined, newest first
+- Servers show a friendly shard name such as `PU EU West 230`, plus Build and Version. The log branch and changelist are preferred; the shard id is the fallback. The default sort is last joined, newest first
 - Optional Star Citizen 5.0 telemetry via local gRPC (`TelemetryStream` only; never `TriggerGameAction`)
 
 Times in the CLI, UI, and day rollups use the machine's local timezone. JSON timestamps are RFC3339 with the local offset, plus a local `day` field. Session-day P&L stays keyed by the session start's local date, so a sale just after midnight stays with the session that earned it.
