@@ -414,6 +414,26 @@ function applyTimePrefs(cfg) {
   timePrefs.hour12 = !!(cfg && cfg.time_format === "12h");
   timePrefs.seconds = !cfg || cfg.show_seconds !== false;
 }
+function missionWhenSample() {
+  let clock = timePrefs.hour12 ? "12:00" : "00:00";
+  if (timePrefs.seconds) clock += ":00";
+  if (timePrefs.hour12) clock += " PM";
+  return `2026-12-29 ${clock}–${clock}`;
+}
+function sizeMissionWhenColumn(root) {
+  const cell = root && root.querySelector(".when-cell");
+  if (!cell) return;
+  const probe = document.createElement("span");
+  probe.textContent = missionWhenSample();
+  probe.style.cssText = "position:absolute;visibility:hidden;white-space:nowrap;font:inherit;font-variant-numeric:tabular-nums";
+  cell.appendChild(probe);
+  const zoom = Number(getComputedStyle(document.documentElement).zoom) || 1;
+  const width = Math.ceil(probe.getBoundingClientRect().width / zoom) + 14;
+  probe.remove();
+  root.querySelectorAll(".mission-table").forEach((table) => {
+    table.style.setProperty("--mission-when-width", width + "px");
+  });
+}
 
 function formatStamp(iso) {
   if (!iso) return "";
@@ -1668,7 +1688,7 @@ async function renderMissions() {
     }
     groups[index[m.session_id]].rows.push(m);
   }
-  const head = cols.map(([key, label]) => `<th class="sortable" aria-sort="${missionSort.key === key ? (missionSort.desc ? "descending" : "ascending") : "none"}"><button type="button" class="sort-btn" data-msort="${key}">${label}${missionSort.key === key ? (missionSort.desc ? " ▼" : " ▲") : ""}</button></th>`).join("");
+  const head = cols.map(([key, label]) => `<th class="sortable${key === "accepted" ? " when-col" : ""}" aria-sort="${missionSort.key === key ? (missionSort.desc ? "descending" : "ascending") : "none"}"><button type="button" class="sort-btn" data-msort="${key}">${label}${missionSort.key === key ? (missionSort.desc ? " ▼" : " ▲") : ""}</button></th>`).join("");
   const cards = groups.map((g) => {
     const key = "mission:" + g.id;
     const collapsed = !!collapsedCards()[key];
@@ -1690,6 +1710,7 @@ async function renderMissions() {
     </div>`;
   }).join("");
   $("view-missions").innerHTML = `<div class="trades-toolbar"><span></span><div class="trades-bulk"><button type="button" id="mission-collapse-all">Collapse all</button><button type="button" id="mission-expand-all">Expand all</button></div></div>${cards || `<p class="hint">No missions yet.</p>`}`;
+  sizeMissionWhenColumn($("view-missions"));
   $("mission-collapse-all").onclick = () => {
     groups.forEach((g) => setCollapsed("mission:" + g.id, true));
     renderMissions();

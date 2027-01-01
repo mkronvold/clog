@@ -159,7 +159,18 @@ th.sortable .sort-btn {
   white-space: normal; overflow: hidden; text-overflow: ellipsis;
   max-width: 0;
 }
-.mission-table th:nth-child(2), .mission-table td.when-cell { width: 15.5rem; }
+.mission-table th, .mission-table td, .mission-table .sort-btn { text-align: left; }
+.mission-table th:first-child, .mission-table td:first-child {
+  width: 20px; padding: 6px 4px;
+}
+.mission-table td:first-child .hide-dot { margin-right: 0; display: block; }
+.mission-table td.when-cell { padding-left: 4px; }
+.mission-table th.when-col, .mission-table td.when-cell {
+  width: var(--mission-when-width, 18rem);
+  padding-left: 4px;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
 .mission-table th:nth-child(3) { width: 6.5rem; }
 .mission-table th:nth-child(4), .mission-table th:nth-child(5), .mission-table th:nth-child(6) { width: 8.5rem; }
 .pnl-btn {
