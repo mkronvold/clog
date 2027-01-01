@@ -50,6 +50,24 @@ var ErrNoRelease = errors.New("no releases published yet")
 // releasesLatestURL is overridden in tests.
 var releasesLatestURL = "https://api.github.com/repos/" + version.Repo + "/releases/latest"
 
+// SetReleaseURLForTest points release checks at a local server. The returned
+// function restores the previous URL.
+func SetReleaseURLForTest(url string) func() {
+	prev := releasesLatestURL
+	releasesLatestURL = url
+	releaseMu.Lock()
+	releaseETag = ""
+	releaseCache = nil
+	releaseMu.Unlock()
+	return func() {
+		releasesLatestURL = prev
+		releaseMu.Lock()
+		releaseETag = ""
+		releaseCache = nil
+		releaseMu.Unlock()
+	}
+}
+
 func Current() string {
 	v := strings.TrimSpace(version.Version)
 	if v == "" {

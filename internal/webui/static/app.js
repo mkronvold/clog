@@ -46,7 +46,7 @@ const api = {
     return send("/api/import?background=1", {});
   },
   async checkUpdate() { return native ? Desktop().CheckUpdate() : get("/api/update/check"); },
-  async updateStatus() { return native ? Desktop().CheckUpdate() : get("/api/update/status"); },
+  async updateStatus() { return native ? Desktop().UpdateState() : get("/api/update/status"); },
   async applyUpdate() {
     if (native) return Desktop().ApplyUpdate();
     return send("/api/update/apply", {});

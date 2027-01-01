@@ -117,7 +117,7 @@ func (s *Scheduler) loop(ctx context.Context) {
 		return
 	}
 	for {
-		s.runCheck(false)
+		s.runCheck(true)
 		wait := CheckEvery
 		s.mu.Lock()
 		if s.failures > 0 {
@@ -137,10 +137,9 @@ func (s *Scheduler) loop(ctx context.Context) {
 func (s *Scheduler) CheckDebounced() State {
 	s.mu.Lock()
 	fresh := !s.lastAt.IsZero() && s.clock.Now().Sub(s.lastAt) < SettingsDebounce
-	st := s.last
 	s.mu.Unlock()
 	if fresh {
-		return st
+		return s.Snapshot()
 	}
 	s.runCheck(false)
 	return s.Snapshot()
@@ -162,7 +161,9 @@ func (s *Scheduler) auto() bool {
 	return s.autoUpdate()
 }
 
-func (s *Scheduler) runCheck(forceApply bool) {
+// runCheck looks up the latest release. allowAuto lets the background
+// scheduler install when auto-update is on. Settings and GET checks pass false.
+func (s *Scheduler) runCheck(allowAuto bool) {
 	s.mu.Lock()
 	if s.inflight != nil {
 		wait := s.inflight
@@ -209,12 +210,12 @@ func (s *Scheduler) runCheck(forceApply bool) {
 	s.last.NoRelease = res.NoRelease
 	s.last.ShowPill = Notice(res.Available, auto) == "pill"
 	notice := Notice(res.Available, auto)
-	if notice == "auto" {
+	if allowAuto && notice == "auto" {
 		s.last.Notice = "Updating to v" + res.Latest
 	}
 	s.mu.Unlock()
 
-	if notice == "auto" || forceApply {
+	if allowAuto && notice == "auto" {
 		if err := s.apply(); err != nil {
 			if s.logf != nil {
 				s.logf("update apply: %v", err)

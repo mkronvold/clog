@@ -318,6 +318,8 @@ func (d *Desktop) FindInstalls() []find.Install { return find.Search() }
 
 func (d *Desktop) CheckUpdate() (any, error) { return d.app.CheckUpdatesDebounced(), nil }
 
+func (d *Desktop) UpdateState() any { return d.app.UpdateState() }
+
 func (d *Desktop) CopyText(text string) error {
 	return clipboard.CopyText(text)
 }

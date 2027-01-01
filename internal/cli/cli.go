@@ -890,11 +890,11 @@ func fmtFPS(s parser.FPSStats) string {
 func cmdStatus(a *app.App, opts options) int {
 	a.StartLive()
 	a.WaitTelemetry(1500 * time.Millisecond)
-	if opts.json {
-		a.CheckUpdatesDebounced()
-	}
 	st := a.Status()
 	if opts.json {
+		up := a.CheckUpdatesDebounced()
+		st.UpdateAvailable = up.Available
+		st.LatestVersion = up.Latest
 		return writeJSON(st)
 	}
 	fmt.Printf("game_running: %v\n", st.GameRunning)

@@ -133,6 +133,73 @@ func TestSettingsDebounceSkipsRecentCheck(t *testing.T) {
 	}
 }
 
+func TestDebouncedCheckDoesNotApply(t *testing.T) {
+	clock := newFakeClock()
+	var applied int
+	s := &Scheduler{
+		clock: clock,
+		check: func() (CheckResult, error) {
+			return CheckResult{Current: "0.3.2", Latest: "0.3.3", Available: true}, nil
+		},
+		apply: func() error {
+			applied++
+			return nil
+		},
+		autoUpdate: func() bool { return true },
+		logf:       func(string, ...any) {},
+	}
+	st := s.CheckDebounced()
+	if applied != 0 {
+		t.Fatalf("settings check applied an update: %d", applied)
+	}
+	if !st.Available || st.ShowPill {
+		t.Fatalf("auto-update state %+v", st)
+	}
+}
+
+func TestDebouncedSnapshotUsesCurrentAutoUpdate(t *testing.T) {
+	clock := newFakeClock()
+	auto := false
+	s := &Scheduler{
+		clock: clock,
+		check: func() (CheckResult, error) {
+			return CheckResult{Current: "0.3.2", Latest: "0.3.3", Available: true}, nil
+		},
+		apply:      func() error { return nil },
+		autoUpdate: func() bool { return auto },
+		logf:       func(string, ...any) {},
+	}
+	first := s.CheckDebounced()
+	if !first.ShowPill {
+		t.Fatalf("expected pill while auto-update is off: %+v", first)
+	}
+	auto = true
+	cached := s.CheckDebounced()
+	if cached.ShowPill || !cached.AutoUpdate {
+		t.Fatalf("cached result kept stale pill state: %+v", cached)
+	}
+}
+
+func TestSnapshotDoesNotCheckNetwork(t *testing.T) {
+	var checks int
+	s := &Scheduler{
+		clock: newFakeClock(),
+		check: func() (CheckResult, error) {
+			checks++
+			return CheckResult{Current: "0.3.2"}, nil
+		},
+		apply:      func() error { return nil },
+		autoUpdate: func() bool { return false },
+		logf:       func(string, ...any) {},
+	}
+	s.CheckDebounced()
+	s.Snapshot()
+	s.Snapshot()
+	if checks != 1 {
+		t.Fatalf("status poll checked the network: %d", checks)
+	}
+}
+
 func TestNoticePillOnlyWhenAutoUpdateOff(t *testing.T) {
 	if Notice(true, false) != "pill" {
 		t.Fatal("expected pill")

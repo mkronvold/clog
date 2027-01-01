@@ -2,12 +2,17 @@ package cli
 
 import (
 	"bytes"
+	"encoding/json"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mkronvold/clog/internal/update"
 )
 
 func TestMain(m *testing.M) {
@@ -106,6 +111,37 @@ func TestTradesGroupCSV(t *testing.T) {
 
 	if code := Run([]string{"trades", "--group", "Food +", "--csv"}); code != ExitUsage {
 		t.Fatalf("invalid group csv exit %d, want %d", code, ExitUsage)
+	}
+}
+
+func TestStatusJSONIncludesUpdateCheck(t *testing.T) {
+	cfg := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", cfg)
+	t.Setenv("HOME", cfg)
+	t.Setenv("APPDATA", cfg)
+	t.Setenv("LOCALAPPDATA", cfg)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"tag_name":"v9.9.9","name":"v9.9.9","html_url":"http://example","assets":[]}`))
+	}))
+	defer srv.Close()
+	defer update.SetReleaseURLForTest(srv.URL)()
+
+	got, code := captureStdout(t, func() int {
+		return Run([]string{"status", "--json"})
+	})
+	if code != ExitOK {
+		t.Fatalf("status exit %d %s", code, got)
+	}
+	var st struct {
+		UpdateAvailable bool   `json:"update_available"`
+		LatestVersion   string `json:"latest_version"`
+	}
+	if err := json.Unmarshal([]byte(got), &st); err != nil {
+		t.Fatal(err)
+	}
+	if !st.UpdateAvailable || st.LatestVersion != "9.9.9" {
+		t.Fatalf("status json missed update: %s", got)
 	}
 }
 
