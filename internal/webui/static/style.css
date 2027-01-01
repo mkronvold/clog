@@ -141,6 +141,16 @@ th.sortable .sort-btn {
   text-decoration: underline dotted;
 }
 .cost-editor { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.mission-table .money-cell { overflow: hidden; }
+.mission-table .cost-editor {
+  display: flex; width: 100%; max-width: 100%; gap: 2px; min-width: 0;
+}
+.mission-table .cost-input {
+  flex: 1 1 auto; min-width: 60px; width: auto; max-width: 100%;
+}
+.mission-table .cost-save, .mission-table .cost-clear {
+  flex: 0 0 18px; width: 18px; height: 18px; font-size: 11px;
+}
 .money-cell, .when-cell { white-space: nowrap; }
 .mission-card { overflow: hidden; }
 .mission-table { table-layout: fixed; width: 100%; }

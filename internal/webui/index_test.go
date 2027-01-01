@@ -21,6 +21,10 @@ func TestIndexHTMLAppliesScaleBeforePaint(t *testing.T) {
 }
 
 func TestFormatRangeDropsEndDate(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not found; skipping formatRange JavaScript test")
+	}
 	raw, err := FS.ReadFile("static/app.js")
 	if err != nil {
 		t.Fatal(err)
@@ -44,8 +48,17 @@ if (!ampm.endsWith("4:05 PM") || ampm.includes("2026-12-30 4:05")) {
   console.error(ampm);
   process.exit(1);
 }
+timePrefs = { hour12: false, seconds: true };
+const later = missionSessionRange([
+  { accepted_at: "2026-12-30T04:00:00", ended_at: "2026-12-30T05:00:00" },
+  { accepted_at: "2026-12-30T06:00:00", ended_at: "" },
+], "2026-12-30T06:30:00");
+if (!later.startsWith("2026-12-30 04:00:00") || !later.endsWith("06:30:00")) {
+  console.error(later);
+  process.exit(1);
+}
 `
-	cmd := exec.Command("node", "-e", script)
+	cmd := exec.Command(node, "-e", script)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("formatRange: %v\n%s", err, out)

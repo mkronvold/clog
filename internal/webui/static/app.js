@@ -450,6 +450,22 @@ function formatRange(start, end) {
   if (!to) return from;
   return `${from}–${to}`;
 }
+function stampKnown(at) {
+  return !!at && !String(at).startsWith("0001-");
+}
+// missionSessionRange covers every accept and completion in the session,
+// plus the session end when that timestamp is known.
+function missionSessionRange(rows, sessionEnd) {
+  const stamps = [];
+  for (const m of rows || []) {
+    if (stampKnown(m.accepted_at)) stamps.push(m.accepted_at);
+    if (stampKnown(m.ended_at)) stamps.push(m.ended_at);
+  }
+  if (stampKnown(sessionEnd)) stamps.push(sessionEnd);
+  if (!stamps.length) return "";
+  stamps.sort((a, b) => Date.parse(a) - Date.parse(b));
+  return formatRange(stamps[0], stamps[stamps.length - 1]);
+}
 function auec(n) { return (n || 0).toLocaleString() + " aUEC"; }
 function gb(n) { return (n || 0).toFixed(2) + " GB"; }
 function regionLabel(row) {
@@ -1573,7 +1589,7 @@ function openCostEditor(btn) {
   cell.innerHTML = `<span class="cost-editor">
     <input type="text" inputmode="numeric" class="cost-input" aria-label="Contract cost in aUEC" value="${escapeAttr(current)}" />
     <button type="button" class="icon-btn cost-save" aria-label="Save contract cost">✓</button>
-    ${manual ? `<button type="button" class="icon-btn cost-clear" aria-label="Clear manual contract cost">Reset</button>` : ""}
+    ${manual ? `<button type="button" class="icon-btn cost-clear" aria-label="Clear manual contract cost">↺</button>` : ""}
   </span>`;
   const input = cell.querySelector(".cost-input");
   const save = async () => {
@@ -1639,6 +1655,9 @@ function missionSubtotal(rows) {
 
 async function renderMissions() {
   let rows = await api.missions() || [];
+  const sessions = await api.sessions() || [];
+  const sessionEnd = {};
+  for (const s of sessions) sessionEnd[s.id] = s.ended_at || "";
   const cols = [["accepted", "Accepted"], ["status", "Status"], ["cost", "Cost"], ["payout", "Payout"], ["net", "Net"], ["title", "Title"]];
   const groups = [];
   const index = {};
@@ -1664,9 +1683,7 @@ async function renderMissions() {
       return `<tr class="${m.hidden ? "dim" : ""}"><td>${hideDot("mission:" + m.session_id + ":" + m.id, m.hidden)}</td><td class="when-cell">${start}${done}</td><td>${m.status}</td><td class="money-cell">${costCellHTML(m)}${costBtn}</td><td class="money-cell">${missionAmt(m.payout_auec, m.payout_source, m.payout_mismatch)}${payBtn}</td><td class="money-cell">${missionAmt(m.net_auec, "")}</td><td class="mission-title" title="${escapeAttr(m.title)}">${escapeHTML(m.title)}</td></tr>`;
     }).join("");
     const toggle = hiddenN ? `<button type="button" class="show-hidden" data-show-hidden="${escapeAttr(key)}">Show hidden (${hiddenN})</button>` : "";
-    const starts = g.rows.map((m) => m.accepted_at).filter((at) => at && !String(at).startsWith("0001-")).sort();
-    const ends = g.rows.map((m) => m.ended_at).filter((at) => at && !String(at).startsWith("0001-")).sort();
-    const range = starts.length ? formatRange(starts[0], ends.length ? ends[ends.length - 1] : "") : (g.day || "");
+    const range = missionSessionRange(g.rows, sessionEnd[g.id]) || (g.day || "");
     return `<div class="card trade-card mission-card${collapsed ? " collapsed" : ""}" data-card-key="${escapeAttr(key)}">
       <div class="session-head card-toggle"><strong>${escapeHTML(range)}</strong><span class="muted" title="${escapeAttr(g.id)}">${missionSubtotal(g.rows)}</span>${toggle}</div>
       <div class="card-detail"><table class="mission-table"><thead><tr><th></th>${head}</tr></thead><tbody>${body}</tbody></table></div>

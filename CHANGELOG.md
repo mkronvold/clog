@@ -2,7 +2,7 @@
 
 ## 0.3.1
 
-- Missions hide the default API source label and keep hints for manual, log, ambiguous, and payout mismatch. Time ranges show the end as a time only, and the Missions table stays within the window without a horizontal scrollbar at normal widths.
+- Missions hide the default API source label and keep hints for manual, log, ambiguous, and payout mismatch. Time ranges show the end as a time only, and the Missions table stays within the window without a horizontal scrollbar at normal widths. Session headers include later acceptances and the session end. The manual cost editor stays inside the Cost column.
 
 ## 0.3.0
 
