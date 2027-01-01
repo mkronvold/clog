@@ -35,20 +35,21 @@ type App struct {
 }
 
 type Status struct {
-	GameRunning     bool               `json:"game_running"`
-	CurrentShard    string             `json:"current_shard,omitempty"`
-	ShardName       *string            `json:"shard_name"`
-	ShardNameSource string             `json:"shard_name_source,omitempty"`
-	SessionID       string             `json:"session_id,omitempty"`
-	SessionPnL      query.PnLGroup     `json:"session_pnl"`
-	GameDir         string             `json:"game_dir,omitempty"`
-	Channel         string             `json:"channel,omitempty"`
-	LastPlayed      string             `json:"last_played,omitempty"`
-	LastPlayedLocal string             `json:"last_played_local,omitempty"`
-	Day             string             `json:"day,omitempty"`
-	Metrics         metrics.Snapshot   `json:"metrics"`
-	Telemetry       telemetry.Snapshot `json:"telemetry"`
-	ServerFPS       parser.FPSStats    `json:"server_fps,omitempty"`
+	GameRunning         bool               `json:"game_running"`
+	CurrentShard        string             `json:"current_shard,omitempty"`
+	CurrentShardDisplay string             `json:"current_shard_display,omitempty"`
+	ShardName           *string            `json:"shard_name"`
+	ShardNameSource     string             `json:"shard_name_source,omitempty"`
+	SessionID           string             `json:"session_id,omitempty"`
+	SessionPnL          query.PnLGroup     `json:"session_pnl"`
+	GameDir             string             `json:"game_dir,omitempty"`
+	Channel             string             `json:"channel,omitempty"`
+	LastPlayed          string             `json:"last_played,omitempty"`
+	LastPlayedLocal     string             `json:"last_played_local,omitempty"`
+	Day                 string             `json:"day,omitempty"`
+	Metrics             metrics.Snapshot   `json:"metrics"`
+	Telemetry           telemetry.Snapshot `json:"telemetry"`
+	ServerFPS           parser.FPSStats    `json:"server_fps,omitempty"`
 }
 
 type Overview struct {
@@ -429,6 +430,7 @@ func (a *App) Status() Status {
 		st.ServerFPS = sess.ServerFPS
 		if n := len(sess.Shards); n > 0 {
 			st.CurrentShard = sess.Shards[n-1].Shard
+			st.CurrentShardDisplay = parser.ShardDisplay(sess.Shards[n-1].Shard)
 			st.ShardNameSource = "no api"
 			if sess.Shards[n-1].ShardName != "" && sess.Shards[n-1].ShardNameSource == "telemetry" {
 				name := sess.Shards[n-1].ShardName

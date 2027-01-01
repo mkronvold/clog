@@ -10,7 +10,7 @@ import (
 func SortServers(rows []ServerRow, column string, desc bool) {
 	col := strings.ToLower(strings.TrimSpace(column))
 	if col == "" {
-		col = "joins"
+		col = "last"
 		desc = true
 	}
 	sort.SliceStable(rows, func(i, j int) bool {
@@ -44,6 +44,8 @@ func serverMissing(r ServerRow, col string) bool {
 		return r.LastJoined == ""
 	case "source":
 		return r.ServerFPS.Source == "" || r.ServerFPS.Source == "no api" || r.ServerFPS.Samples == 0
+	case "version":
+		return r.Version == ""
 	default:
 		return false
 	}
@@ -78,6 +80,8 @@ func compareServer(a, b ServerRow, col string) int {
 		return cmpInt(a.ServerFPS.Overruns, b.ServerFPS.Overruns)
 	case "source":
 		return strings.Compare(a.ServerFPS.Source, b.ServerFPS.Source)
+	case "version":
+		return strings.Compare(a.Version, b.Version)
 	default:
 		return cmpInt(a.Joins, b.Joins)
 	}

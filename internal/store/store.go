@@ -178,6 +178,10 @@ CREATE TABLE IF NOT EXISTS manual_costs (
   mission_id TEXT PRIMARY KEY,
   amount INTEGER NOT NULL,
   updated_at TEXT
+);
+CREATE TABLE IF NOT EXISTS hidden_rows (
+  id TEXT PRIMARY KEY,
+  hidden_at TEXT
 );`)
 	return err
 }

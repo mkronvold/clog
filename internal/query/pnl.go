@@ -51,10 +51,13 @@ type MissionRow struct {
 	LocalAt     string `json:"local_at,omitempty"`
 	CostInPnL   bool   `json:"cost_in_pnl,omitempty"`
 	PayoutInPnL bool   `json:"payout_in_pnl,omitempty"`
+	Hidden      bool   `json:"hidden,omitempty"`
 }
 
 type ServerRow struct {
 	Shard           string          `json:"shard"`
+	ShardDisplay    string          `json:"shard_display"`
+	Version         string          `json:"version,omitempty"`
 	Region          string          `json:"region"`
 	RegionName      string          `json:"region_name"`
 	RegionShort     string          `json:"region_short,omitempty"`
@@ -132,6 +135,13 @@ func Missions(sessions []parser.Session, status string) []MissionRow {
 	return out
 }
 
+// MarkMissionHidden flags missions hidden in the Missions view.
+func MarkMissionHidden(rows []MissionRow, hidden map[string]bool) {
+	for i := range rows {
+		rows[i].Hidden = hidden["mission:"+rows[i].ID]
+	}
+}
+
 // MarkMissionPicks flags missions whose cost or payout is already in trade P&L.
 func MarkMissionPicks(rows []MissionRow, picks map[string]bool) {
 	for i := range rows {
@@ -154,7 +164,8 @@ func Servers(sessions []parser.Session) []ServerRow {
 			a := m[sh.Shard]
 			if a == nil {
 				a = &agg{row: ServerRow{
-					Shard: sh.Shard, Region: parser.RegionShort(sh.Region), RegionName: sh.RegionName,
+					Shard: sh.Shard, ShardDisplay: parser.ShardDisplay(sh.Shard), Version: parser.ShardVersion(sh.Shard),
+					Region: parser.RegionShort(sh.Region), RegionName: sh.RegionName,
 					RegionShort: parser.RegionShort(sh.Region),
 				}}
 				m[sh.Shard] = a

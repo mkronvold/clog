@@ -103,6 +103,8 @@ func (s ShardJoin) MarshalJSON() ([]byte, error) {
 		PopMgrFPS       FPSStats  `json:"popmgr_fps,omitempty"`
 		ShardName       *string   `json:"shard_name"`
 		ShardNameSource string    `json:"shard_name_source"`
+		ShardDisplay    string    `json:"shard_display"`
+		Version         string    `json:"version,omitempty"`
 	}
 	source := s.ShardNameSource
 	var name *string
@@ -120,6 +122,7 @@ func (s ShardJoin) MarshalJSON() ([]byte, error) {
 		JoinedAt: s.JoinedAt, LeftAt: s.LeftAt, DurationSec: s.DurationSec,
 		Address: s.Address, Port: s.Port, Again: s.Again, ServerFPS: s.ServerFPS, PopMgrFPS: s.PopMgrFPS,
 		ShardName: name, ShardNameSource: source,
+		ShardDisplay: ShardDisplay(s.Shard), Version: ShardVersion(s.Shard),
 	})
 }
 

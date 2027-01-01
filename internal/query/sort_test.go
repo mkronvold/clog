@@ -23,6 +23,32 @@ func TestSortServersMissingLast(t *testing.T) {
 	}
 }
 
+func TestSortServersDefaultLastJoined(t *testing.T) {
+	rows := []ServerRow{
+		{Shard: "old", LastJoined: "2026-12-01T00:00:00Z"},
+		{Shard: "new", LastJoined: "2026-12-30T00:00:00Z"},
+	}
+	SortServers(rows, "", false)
+	if rows[0].Shard != "new" {
+		t.Fatalf("default order %+v", rows)
+	}
+}
+
+func TestSortServersVersionMissingLast(t *testing.T) {
+	rows := []ServerRow{
+		{Shard: "none"},
+		{Shard: "built", Version: "10724199"},
+	}
+	SortServers(rows, "version", false)
+	if rows[0].Shard != "built" || rows[1].Version != "" {
+		t.Fatalf("version asc %+v", rows)
+	}
+	SortServers(rows, "version", true)
+	if rows[0].Shard != "built" || rows[1].Version != "" {
+		t.Fatalf("version desc %+v", rows)
+	}
+}
+
 func TestSortServersNoAPILast(t *testing.T) {
 	var tele parser.FPSStats
 	tele.AddFrame(24, 40, 1)
