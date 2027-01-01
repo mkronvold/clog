@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1
+
+- Missions hide the default API source label and keep hints for manual, log, ambiguous, and payout mismatch. Time ranges show the end as a time only, and the Missions table stays within the window without a horizontal scrollbar at normal widths.
+
 ## 0.3.0
 
 - History shows completed-contract times, and commodity buys and sells with time, item, quantity, and aUEC. Each line can be hidden with a dot; Show hidden reveals them dimmed. Hiding is view-only and does not change totals.

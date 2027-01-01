@@ -441,6 +441,15 @@ function localTime(iso) {
 function localStamp(iso) {
   return formatStamp(iso);
 }
+// formatRange shows the start in full and only the end time. A range that
+// crosses midnight is left for the reader to infer.
+function formatRange(start, end) {
+  const from = formatStamp(start);
+  const to = localTime(end);
+  if (!from) return to;
+  if (!to) return from;
+  return `${from}–${to}`;
+}
 function auec(n) { return (n || 0).toLocaleString() + " aUEC"; }
 function gb(n) { return (n || 0).toFixed(2) + " GB"; }
 function regionLabel(row) {
@@ -590,7 +599,7 @@ function sessionHTML(s, events) {
   const toggle = hiddenN ? `<button type="button" class="show-hidden" data-show-hidden="hist:${escapeAttr(s.id)}">Show hidden (${hiddenN})</button>` : "";
   return `<div class="session">
     <div class="session-head" onclick="this.nextElementSibling.classList.toggle('hidden')">
-      <strong>${localStamp(s.started_at)}–${localStamp(s.ended_at)}</strong>
+      <strong>${formatRange(s.started_at, s.ended_at)}</strong>
       <span>${fmtDur(s.duration_sec)}</span>
       <span class="muted">${s.version || ""} ${s.build || ""}</span>
       ${ended}
@@ -1508,9 +1517,17 @@ function sessionContractRows(sessionID, rows) {
   return `<div class="contract-rows">${mine.map((t) => `<div class="nested"><span class="tag">CONTRACT</span> ${escapeHTML(t.location || "")} · ${t.kind || ""} · ${auec(t.auec)} <button type="button" class="icon-btn" data-contract="${escapeAttr(t.mission_id)}" data-kind="${t.kind || "cost"}" aria-label="Remove contract entry from P&L">−</button></div>`).join("")}</div>`;
 }
 
-function missionAmt(n, source) {
+function sourceHint(source, mismatch) {
+  const bits = [];
+  if (source && source !== "api" && source !== "no api") bits.push(source);
+  if (mismatch) bits.push("mismatch");
+  if (!bits.length) return "";
+  return ` <span class="muted">${escapeHTML(bits.join(" · "))}</span>`;
+}
+
+function missionAmt(n, source, mismatch) {
   if (n == null) return source === "ambiguous" ? "ambiguous" : "—";
-  return `${Number(n).toLocaleString()} <span class="muted">${escapeHTML(source || "")}</span>`;
+  return `${Number(n).toLocaleString()}${sourceHint(source, mismatch)}`;
 }
 
 function missionMoney(m) {
@@ -1544,7 +1561,7 @@ function parseCostInput(raw) {
 function costCellHTML(m) {
   if (!costEditable(m)) return missionAmt(m.contract_cost_auec, m.cost_source);
   const label = m.contract_cost_auec == null ? (m.cost_source === "ambiguous" ? "ambiguous" : "—") : Number(m.contract_cost_auec).toLocaleString();
-  const hint = m.cost_source === "manual" ? ` <span class="muted">manual</span>` : (m.contract_cost_auec == null ? ` <span class="muted">${escapeHTML(m.cost_source || "no api")}</span>` : "");
+  const hint = m.contract_cost_auec == null && m.cost_source === "ambiguous" ? "" : sourceHint(m.cost_source, false);
   return `<button type="button" class="cost-edit" data-cost-edit="${escapeAttr(m.id)}" data-manual="${m.cost_source === "manual" ? "1" : "0"}" data-amount="${m.contract_cost_auec == null ? "" : m.contract_cost_auec}" aria-label="Edit contract cost">${label}</button>${hint}`;
 }
 
@@ -1642,13 +1659,17 @@ async function renderMissions() {
     const body = visible.map((m) => {
       const costBtn = knownAmount(m.contract_cost_auec, m.cost_source) ? `<button type="button" class="pnl-btn" data-contract="${escapeAttr(m.id)}" data-kind="cost" data-add="${m.cost_in_pnl ? "0" : "1"}" aria-label="${m.cost_in_pnl ? "Remove contract cost from P&L" : "Add contract cost to P&L"}">${m.cost_in_pnl ? "−" : "+"}</button>` : "";
       const payBtn = knownAmount(m.payout_auec, m.payout_source) ? `<button type="button" class="pnl-btn" data-contract="${escapeAttr(m.id)}" data-kind="payout" data-add="${m.payout_in_pnl ? "0" : "1"}" aria-label="${m.payout_in_pnl ? "Remove contract payout from P&L" : "Add contract payout to P&L"}">${m.payout_in_pnl ? "−" : "+"}</button>` : "";
-      const done = m.status === "completed" && m.ended_at ? ` · ${localStamp(m.ended_at)}` : "";
-      return `<tr class="${m.hidden ? "dim" : ""}"><td>${hideDot("mission:" + m.session_id + ":" + m.id, m.hidden)}</td><td>${localStamp(m.accepted_at) || m.local_at}${done}</td><td>${m.status}</td><td class="money-cell">${costCellHTML(m)}${costBtn}</td><td class="money-cell">${missionAmt(m.payout_auec, m.payout_source)}${payBtn}</td><td>${missionAmt(m.net_auec, "")}</td><td>${escapeHTML(m.title)}</td></tr>`;
+      const start = localStamp(m.accepted_at) || m.local_at;
+      const done = m.ended_at && !String(m.ended_at).startsWith("0001-") ? `–${localTime(m.ended_at)}` : "";
+      return `<tr class="${m.hidden ? "dim" : ""}"><td>${hideDot("mission:" + m.session_id + ":" + m.id, m.hidden)}</td><td class="when-cell">${start}${done}</td><td>${m.status}</td><td class="money-cell">${costCellHTML(m)}${costBtn}</td><td class="money-cell">${missionAmt(m.payout_auec, m.payout_source, m.payout_mismatch)}${payBtn}</td><td class="money-cell">${missionAmt(m.net_auec, "")}</td><td class="mission-title" title="${escapeAttr(m.title)}">${escapeHTML(m.title)}</td></tr>`;
     }).join("");
     const toggle = hiddenN ? `<button type="button" class="show-hidden" data-show-hidden="${escapeAttr(key)}">Show hidden (${hiddenN})</button>` : "";
-    return `<div class="card trade-card${collapsed ? " collapsed" : ""}" data-card-key="${escapeAttr(key)}">
-      <div class="session-head card-toggle"><strong>${escapeHTML(g.day || "")}</strong><span class="muted">${escapeHTML(g.id)}</span><span>${missionSubtotal(g.rows)}</span>${toggle}</div>
-      <div class="card-detail"><table><thead><tr><th></th>${head}</tr></thead><tbody>${body}</tbody></table></div>
+    const starts = g.rows.map((m) => m.accepted_at).filter((at) => at && !String(at).startsWith("0001-")).sort();
+    const ends = g.rows.map((m) => m.ended_at).filter((at) => at && !String(at).startsWith("0001-")).sort();
+    const range = starts.length ? formatRange(starts[0], ends.length ? ends[ends.length - 1] : "") : (g.day || "");
+    return `<div class="card trade-card mission-card${collapsed ? " collapsed" : ""}" data-card-key="${escapeAttr(key)}">
+      <div class="session-head card-toggle"><strong>${escapeHTML(range)}</strong><span class="muted" title="${escapeAttr(g.id)}">${missionSubtotal(g.rows)}</span>${toggle}</div>
+      <div class="card-detail"><table class="mission-table"><thead><tr><th></th>${head}</tr></thead><tbody>${body}</tbody></table></div>
     </div>`;
   }).join("");
   $("view-missions").innerHTML = `<div class="trades-toolbar"><span></span><div class="trades-bulk"><button type="button" id="mission-collapse-all">Collapse all</button><button type="button" id="mission-expand-all">Expand all</button></div></div>${cards || `<p class="hint">No missions yet.</p>`}`;
