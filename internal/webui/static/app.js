@@ -420,18 +420,38 @@ function missionWhenSample() {
   if (timePrefs.hour12) clock += " PM";
   return `2026-12-29 ${clock}–${clock}`;
 }
+function missionWhenMinWidth() {
+  return missionWhenSample().length + 2;
+}
+function visibleWhenCell(root) {
+  if (!root) return null;
+  for (const cell of root.querySelectorAll(".when-cell")) {
+    if (cell.offsetParent !== null && cell.getClientRects().length) return cell;
+  }
+  return null;
+}
 function sizeMissionWhenColumn(root) {
-  const cell = root && root.querySelector(".when-cell");
-  if (!cell) return;
+  if (!root) return;
+  const sample = missionWhenSample();
+  const minCh = missionWhenMinWidth();
+  const cell = visibleWhenCell(root);
+  let widthPx = 0;
   const probe = document.createElement("span");
-  probe.textContent = missionWhenSample();
-  probe.style.cssText = "position:absolute;visibility:hidden;white-space:nowrap;font:inherit;font-variant-numeric:tabular-nums";
-  cell.appendChild(probe);
+  probe.textContent = sample;
+  probe.style.cssText = "position:absolute;left:-9999px;top:0;visibility:hidden;white-space:nowrap;font-variant-numeric:tabular-nums";
+  if (cell) {
+    const style = getComputedStyle(cell);
+    probe.style.font = style.font;
+  } else {
+    probe.style.font = '13px "Segoe UI", "Noto Sans", sans-serif';
+  }
+  root.appendChild(probe);
   const zoom = Number(getComputedStyle(document.documentElement).zoom) || 1;
-  const width = Math.ceil(probe.getBoundingClientRect().width / zoom) + 14;
+  widthPx = Math.ceil(probe.getBoundingClientRect().width / zoom) + 14;
   probe.remove();
+  const width = widthPx >= 80 ? `${widthPx}px` : `${minCh}ch`;
   root.querySelectorAll(".mission-table").forEach((table) => {
-    table.style.setProperty("--mission-when-width", width + "px");
+    table.style.setProperty("--mission-when-width", width);
   });
 }
 
