@@ -808,7 +808,13 @@ func cmdServers(a *app.App, opts options) int {
 	}
 	servers := query.Servers(list)
 	regions := query.Regions(list)
-	col, desc := opts.sort, opts.desc
+	col, desc := a.Cfg.ServersSort, a.Cfg.ServersSortDesc
+	if opts.sort != "" {
+		col = opts.sort
+		desc = opts.desc
+	} else if opts.desc {
+		desc = true
+	}
 	if col == "" {
 		col = "last"
 		desc = true

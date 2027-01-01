@@ -140,7 +140,7 @@ func Missions(sessions []parser.Session, status string) []MissionRow {
 // MarkMissionHidden flags missions hidden in the Missions view.
 func MarkMissionHidden(rows []MissionRow, hidden map[string]bool) {
 	for i := range rows {
-		rows[i].Hidden = hidden["mission:"+rows[i].ID]
+		rows[i].Hidden = MissionHidden(hidden, rows[i].SessionID, rows[i].ID)
 	}
 }
 

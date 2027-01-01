@@ -3,7 +3,6 @@ package parser
 import (
 	"fmt"
 	"strings"
-	"unicode"
 )
 
 // ShardParts is the parsed form of a shard id.
@@ -108,42 +107,11 @@ func shardEnv(prefix string) string {
 
 func shardRegion(token string) string {
 	code := strings.ToLower(token)
-	base := code
-	for len(base) > 0 {
-		r := rune(base[len(base)-1])
-		if unicode.IsDigit(r) || (r >= 'a' && r <= 'z' && hasDigitBeforeSuffix(base)) {
-			base = base[:len(base)-1]
-			continue
-		}
-		break
-	}
-	switch {
-	case strings.HasPrefix(base, "apse"):
-		return "AU"
-	case strings.HasPrefix(base, "ape"):
-		return "AP East"
-	case strings.HasPrefix(base, "use"):
-		return "US East"
-	case strings.HasPrefix(base, "usw"):
-		return "US West"
-	case strings.HasPrefix(base, "euw"):
-		return "EU West"
-	case strings.HasPrefix(base, "euc"):
-		return "EU Central"
-	default:
+	short := RegionShort(code)
+	if short == "" || short == code {
 		return ""
 	}
-}
-
-func hasDigitBeforeSuffix(base string) bool {
-	if len(base) < 2 {
-		return false
-	}
-	last := rune(base[len(base)-1])
-	if last >= 'a' && last <= 'z' {
-		return unicode.IsDigit(rune(base[len(base)-2]))
-	}
-	return true
+	return short
 }
 
 func isBuildID(s string) bool {

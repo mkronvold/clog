@@ -3,6 +3,8 @@ package query
 import (
 	"fmt"
 	"sort"
+	"strings"
+	"time"
 
 	"github.com/mkronvold/clog/internal/parser"
 )
@@ -21,6 +23,7 @@ type HistoryEvent struct {
 	AUEC      int64   `json:"auec,omitempty"`
 	Side      string  `json:"side,omitempty"`
 	Raw       string  `json:"raw,omitempty"`
+	at        time.Time
 }
 
 // History lists session events, newest session first. Hidden events are omitted unless all is set.
@@ -38,6 +41,9 @@ func sessionHistory(s parser.Session, hidden map[string]bool, all bool) []Histor
 		ev.SessionID = s.ID
 		ev.Day = SessionDay(s)
 		ev.Hidden = hidden[ev.Key]
+		if ev.Kind == "mission" {
+			ev.Hidden = MissionHidden(hidden, s.ID, strings.TrimPrefix(ev.Key, "mission:"+s.ID+":"))
+		}
 		if ev.Hidden && !all {
 			return
 		}
@@ -50,6 +56,7 @@ func sessionHistory(s parser.Session, hidden map[string]bool, all bool) []Histor
 			Kind: "shard",
 			Text: parser.ShardDisplay(sh.Shard),
 			Raw:  sh.Shard,
+			at:   sh.JoinedAt,
 		})
 	}
 	for _, d := range s.Disconnects {
@@ -58,18 +65,22 @@ func sessionHistory(s parser.Session, hidden map[string]bool, all bool) []Histor
 			At:   parser.JSONTime(d.At),
 			Kind: "disconnect",
 			Text: d.Message,
+			at:   d.At,
 		})
 	}
 	for _, m := range s.Missions {
 		at := m.AcceptedAt
-		if m.Status == "completed" && !m.EndedAt.IsZero() {
+		if at.IsZero() && !m.EndedAt.IsZero() {
+			at = m.EndedAt
+		} else if m.Status == "completed" && !m.EndedAt.IsZero() {
 			at = m.EndedAt
 		}
 		add(HistoryEvent{
-			Key:  "mission:" + m.ID,
+			Key:  MissionHideKey(s.ID, m.ID),
 			At:   parser.JSONTime(at),
 			Kind: "mission",
 			Text: m.Status + " · " + m.Title,
+			at:   at,
 		})
 	}
 	for i, t := range s.Trades {
@@ -85,8 +96,19 @@ func sessionHistory(s parser.Session, hidden map[string]bool, all bool) []Histor
 			Qty:  t.SCU,
 			AUEC: t.AUEC,
 			Side: t.Side,
+			at:   t.At,
 		})
 	}
-	sort.SliceStable(out, func(i, j int) bool { return out[i].At < out[j].At })
+	sort.SliceStable(out, func(i, j int) bool { return out[i].at.Before(out[j].at) })
 	return out
+}
+
+// MissionHideKey scopes a mission hide flag to one session.
+func MissionHideKey(sessionID, missionID string) string {
+	return "mission:" + sessionID + ":" + missionID
+}
+
+// MissionHidden reports a session-scoped hide, and still honors the old mission-only key.
+func MissionHidden(hidden map[string]bool, sessionID, missionID string) bool {
+	return hidden[MissionHideKey(sessionID, missionID)] || hidden["mission:"+missionID]
 }

@@ -11,6 +11,8 @@ func TestParseShardName(t *testing.T) {
 		{"pub_use1b_sc_alpha_440_10724199_glow_130", "PU US East 130", "10724199_glow", "4.4.0", true},
 		{"ptu_euw1b_10724199_230", "PTU EU West 230", "10724199", "", true},
 		{"pub_use1b_sc_alpha_4101_10724199_12", "PU US East 12", "10724199", "4101", true},
+		{"pub_sae1_10724199_230", "PU South America 230", "10724199", "", true},
+		{"pub_aus1_10724199_8", "PU AU 8", "10724199", "", true},
 		{"pub_mars1b_10724199_230", "pub_mars1b_10724199_230", "", "", false},
 		{"pub_euw1b_230", "pub_euw1b_230", "", "", false},
 	}
