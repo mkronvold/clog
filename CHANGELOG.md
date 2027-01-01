@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0
+
+- History shows completed-contract times, and commodity buys and sells with time, item, quantity, and aUEC. Each line can be hidden with a dot; Show hidden reveals them dimmed. Hiding is view-only and does not change totals.
+- Missions are grouped by session, with collapse, per-session cost/payout/net subtotals, and the same hide controls. The P&L +/− buttons sit inline after the amount.
+- Servers sort by last joined, newest first, by default, and show sortable Build and Version columns. Shard ids are shown as friendly names such as `PU EU West 230`, with the raw id in the tooltip. Build and version prefer the game log, then the shard id.
+- `clog history` lists the same events. Hidden rows are omitted unless `--all` is set. Hidden state is stored in clog's database.
+
 ## 0.2.9
 
 - Click a missing, unknown, or ambiguous Missions cost, or a manual cost, to enter the amount by hand. Manual costs override a later wallet match, survive reparse and restart, and can be cleared back to the matched value. `clog missions set-cost` and `clog missions clear-cost` do the same.

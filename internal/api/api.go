@@ -109,6 +109,9 @@ func Handler(a *app.App) http.Handler {
 		if picks, err := a.Store.ContractPicks(); err == nil {
 			query.MarkMissionPicks(rows, picks)
 		}
+		if hidden, err := a.Store.HiddenIDs(); err == nil {
+			query.MarkMissionHidden(rows, hidden)
+		}
 		if col := r.URL.Query().Get("sort"); col != "" {
 			query.SortMissions(rows, col, r.URL.Query().Get("desc") == "1")
 		}
@@ -175,6 +178,50 @@ func Handler(a *app.App) http.Handler {
 		}
 		writeJSON(w, map[string]any{"ok": true})
 	})
+	mux.HandleFunc("/api/hidden", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			hidden, err := a.Store.HiddenIDs()
+			if err != nil {
+				http.Error(w, err.Error(), 500)
+				return
+			}
+			writeJSON(w, hidden)
+			return
+		}
+		if r.Method != http.MethodPost {
+			http.Error(w, "POST only", 405)
+			return
+		}
+		if !guardMutation(w, r) {
+			return
+		}
+		var body struct {
+			Key    string `json:"key"`
+			Hidden bool   `json:"hidden"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		if err := a.Store.SetHidden(body.Key, body.Hidden); err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		writeJSON(w, map[string]any{"ok": true})
+	})
+	mux.HandleFunc("/api/history", func(w http.ResponseWriter, r *http.Request) {
+		list, err := sessionsFromReq(a, r)
+		if err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		hidden, err := a.Store.HiddenIDs()
+		if err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		writeJSON(w, query.History(list, hidden, r.URL.Query().Get("all") == "1"))
+	})
 	mux.HandleFunc("/api/servers", func(w http.ResponseWriter, r *http.Request) {
 		list, err := sessionsFromReq(a, r)
 		if err != nil {
@@ -182,12 +229,17 @@ func Handler(a *app.App) http.Handler {
 			return
 		}
 		servers := query.Servers(list)
-		desc := a.Cfg.ServersSortDesc || a.Cfg.ServersSort == ""
-		query.SortServers(servers, a.Cfg.ServersSort, desc)
+		col := a.Cfg.ServersSort
+		desc := a.Cfg.ServersSortDesc
+		if col == "" {
+			col = "last"
+			desc = true
+		}
+		query.SortServers(servers, col, desc)
 		writeJSON(w, map[string]any{
 			"servers": servers,
 			"regions": query.Regions(list),
-			"sort":    a.Cfg.ServersSort,
+			"sort":    col,
 			"desc":    desc,
 		})
 	})

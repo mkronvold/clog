@@ -51,10 +51,15 @@ type MissionRow struct {
 	LocalAt     string `json:"local_at,omitempty"`
 	CostInPnL   bool   `json:"cost_in_pnl,omitempty"`
 	PayoutInPnL bool   `json:"payout_in_pnl,omitempty"`
+	Hidden      bool   `json:"hidden,omitempty"`
 }
 
 type ServerRow struct {
 	Shard           string          `json:"shard"`
+	ShardDisplay    string          `json:"shard_display"`
+	Build           string          `json:"build,omitempty"`
+	Version         string          `json:"version,omitempty"`
+	BuildFromName   string          `json:"build_from_name,omitempty"`
 	Region          string          `json:"region"`
 	RegionName      string          `json:"region_name"`
 	RegionShort     string          `json:"region_short,omitempty"`
@@ -132,6 +137,13 @@ func Missions(sessions []parser.Session, status string) []MissionRow {
 	return out
 }
 
+// MarkMissionHidden flags missions hidden in the Missions view.
+func MarkMissionHidden(rows []MissionRow, hidden map[string]bool) {
+	for i := range rows {
+		rows[i].Hidden = MissionHidden(hidden, rows[i].SessionID, rows[i].ID)
+	}
+}
+
 // MarkMissionPicks flags missions whose cost or payout is already in trade P&L.
 func MarkMissionPicks(rows []MissionRow, picks map[string]bool) {
 	for i := range rows {
@@ -153,8 +165,29 @@ func Servers(sessions []parser.Session) []ServerRow {
 		for _, sh := range s.Shards {
 			a := m[sh.Shard]
 			if a == nil {
+				build, ver, fromName := sh.Build, sh.Version, sh.BuildFromName
+				if build == "" {
+					build = s.Build
+				}
+				if build == "" {
+					build = parser.ShardBuild(sh.Shard)
+				}
+				if ver == "" {
+					ver = parser.DisplayVersion(&s)
+				}
+				if ver == "" {
+					ver = parser.ShardVersion(sh.Shard)
+				}
+				if fromName == "" {
+					fromName = parser.ShardBuild(sh.Shard)
+				}
+				if s.Build != "" && fromName == s.Build {
+					fromName = ""
+				}
 				a = &agg{row: ServerRow{
-					Shard: sh.Shard, Region: parser.RegionShort(sh.Region), RegionName: sh.RegionName,
+					Shard: sh.Shard, ShardDisplay: parser.ShardDisplay(sh.Shard),
+					Build: build, Version: ver, BuildFromName: fromName,
+					Region: parser.RegionShort(sh.Region), RegionName: sh.RegionName,
 					RegionShort: parser.RegionShort(sh.Region),
 				}}
 				m[sh.Shard] = a

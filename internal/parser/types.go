@@ -77,6 +77,10 @@ type ShardJoin struct {
 	// ShardName is the telemetry display name. Empty when telemetry never supplied one.
 	ShardName       string `json:"shard_name"`
 	ShardNameSource string `json:"shard_name_source,omitempty"`
+	ShardDisplay    string `json:"shard_display,omitempty"`
+	Build           string `json:"build,omitempty"`
+	Version         string `json:"version,omitempty"`
+	BuildFromName   string `json:"build_from_name,omitempty"`
 	fpsSum          float64
 	fpsN            int
 }
@@ -103,6 +107,10 @@ func (s ShardJoin) MarshalJSON() ([]byte, error) {
 		PopMgrFPS       FPSStats  `json:"popmgr_fps,omitempty"`
 		ShardName       *string   `json:"shard_name"`
 		ShardNameSource string    `json:"shard_name_source"`
+		ShardDisplay    string    `json:"shard_display"`
+		Build           string    `json:"build,omitempty"`
+		Version         string    `json:"version,omitempty"`
+		BuildFromName   string    `json:"build_from_name,omitempty"`
 	}
 	source := s.ShardNameSource
 	var name *string
@@ -115,11 +123,16 @@ func (s ShardJoin) MarshalJSON() ([]byte, error) {
 	} else {
 		source = "no api"
 	}
+	display := s.ShardDisplay
+	if display == "" {
+		display = ShardDisplay(s.Shard)
+	}
 	return json.Marshal(out{
 		Shard: s.Shard, Region: short, RegionCode: s.Region, RegionShort: short, RegionName: s.RegionName,
 		JoinedAt: s.JoinedAt, LeftAt: s.LeftAt, DurationSec: s.DurationSec,
 		Address: s.Address, Port: s.Port, Again: s.Again, ServerFPS: s.ServerFPS, PopMgrFPS: s.PopMgrFPS,
 		ShardName: name, ShardNameSource: source,
+		ShardDisplay: display, Build: s.Build, Version: s.Version, BuildFromName: s.BuildFromName,
 	})
 }
 

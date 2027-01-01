@@ -288,6 +288,7 @@ func (b *Builder) Finish() *Session {
 	if len(s.Shards) == 1 && s.Shards[0].PopMgrFPS.Samples == 0 && s.PopMgrFPS.Samples > 0 {
 		s.Shards[0].PopMgrFPS = s.PopMgrFPS
 	}
+	ApplyShardLabels(&s)
 	if s.SessionUUID != "" {
 		s.ID = s.SessionUUID
 	} else {
@@ -804,43 +805,45 @@ func RegionFromShard(shard string) (string, string) {
 	return code, code
 }
 
+// regionPrefixes is the shared region table. Longer prefixes are matched first.
+var regionPrefixes = []struct {
+	prefix string
+	name   string
+	short  string
+}{
+	{"apse1a", "Asia Southeast", "AU"},
+	{"apse", "Australia", "AU"},
+	{"aus", "Australia", "AU"},
+	{"ape", "Asia Pacific East", "AP East"},
+	{"use", "US East", "US East"},
+	{"usw", "US West", "US West"},
+	{"euw", "EU West", "EU West"},
+	{"euc", "EU Central", "EU Central"},
+	{"sae", "South America", "South America"},
+}
+
 func regionNameFor(code string) (string, bool) {
-	names := map[string]string{
-		"use1b": "US East", "use1": "US East", "use": "US East",
-		"usw2": "US West", "usw1": "US West", "usw": "US West",
-		"euw1b": "EU West", "euw1": "EU West", "euw2": "EU West", "euw": "EU West",
-		"euc1": "EU Central", "euc": "EU Central",
-		"ape1a": "Asia Pacific East", "ape1": "Asia Pacific East", "ape": "Asia Pacific East",
-		"apse2a": "Australia", "apse2": "Australia", "apse1": "Australia", "apse": "Australia",
-		"aus1": "Australia", "aus": "Australia",
-		"sae1": "South America", "sae": "South America",
-		"apse1a": "Asia Southeast",
+	code = strings.ToLower(code)
+	for _, row := range regionPrefixes {
+		if code == row.prefix || strings.HasPrefix(code, row.prefix) {
+			return row.name, true
+		}
 	}
-	n, ok := names[code]
-	return n, ok
+	return "", false
 }
 
 // RegionShort is the compact label used in tables (AP East, AU, …).
 func RegionShort(code string) string {
-	switch {
-	case strings.HasPrefix(code, "ape"):
-		return "AP East"
-	case strings.HasPrefix(code, "apse"):
-		return "AU"
-	case strings.HasPrefix(code, "use"):
-		return "US East"
-	case strings.HasPrefix(code, "usw"):
-		return "US West"
-	case strings.HasPrefix(code, "euw"):
-		return "EU West"
-	case strings.HasPrefix(code, "euc"):
-		return "EU Central"
-	default:
-		if n, ok := regionNameFor(code); ok {
-			return n
+	code = strings.ToLower(code)
+	for _, row := range regionPrefixes {
+		if code == row.prefix || strings.HasPrefix(code, row.prefix) {
+			return row.short
 		}
-		return code
 	}
+	if n, ok := regionNameFor(code); ok {
+		return n
+	}
+	return code
 }
 
 func channelFromPath(p string) string {

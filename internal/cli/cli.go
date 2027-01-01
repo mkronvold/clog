@@ -41,6 +41,7 @@ type options struct {
 	autoupdate string
 	showVer    bool
 	csv        bool
+	all        bool
 	sort       string
 	desc       bool
 	profit     string
@@ -112,6 +113,8 @@ func Run(args []string) int {
 	}
 
 	switch cmd {
+	case "history":
+		return cmdHistory(a, opts)
 	case "sessions":
 		return cmdSessions(a, opts)
 	case "trades":
@@ -241,6 +244,8 @@ func parseCmd(opts options, args []string) (options, []string, error) {
 			opts.session = v
 		case strings.HasPrefix(a, "--session="):
 			opts.session = strings.TrimPrefix(a, "--session=")
+		case a == "--all":
+			opts.all = true
 		case a == "--csv":
 			opts.csv = true
 		case a == "--fee":
@@ -338,6 +343,7 @@ Usage:
   clog                         Open the native desktop window
   clog gui                     Open the native desktop window
   clog sessions [--since 7d] [--day YYYY-MM-DD] [--json]
+  clog history [--day YYYY-MM-DD] [--session ID] [--json] [--all]
   clog trades [--day YYYY-MM-DD] [--session ID] [--by session|trade] [--group EXPR] [--json] [--csv]
   clog trades add-contract --mission ID --kind cost|payout
   clog trades remove-contract --mission ID --kind cost|payout
@@ -347,7 +353,7 @@ Usage:
   clog missions [--status completed|abandoned|failed|accepted|deactivated|withdrawn] [--sort cost|payout|net] [--desc] [--json]
   clog missions set-cost --mission ID --amount N
   clog missions clear-cost --mission ID
-  clog servers [--json] [--sort shard|name|region|joins|time|last|fps|frame|overruns|source] [--desc]
+  clog servers [--json] [--sort shard|name|region|joins|time|last|fps|frame|overruns|source|build|version] [--desc]
   clog status [--json]
   clog watch [--json]
   clog import [dir]
@@ -709,6 +715,18 @@ func cmdMissions(a *app.App, opts options, rest []string) int {
 		return ExitError
 	}
 	rows := query.Missions(list, opts.status)
+	if hidden, err := a.Store.HiddenIDs(); err == nil {
+		query.MarkMissionHidden(rows, hidden)
+	}
+	if !opts.all {
+		kept := rows[:0]
+		for _, row := range rows {
+			if !row.Hidden {
+				kept = append(kept, row)
+			}
+		}
+		rows = kept
+	}
 	if opts.sort != "" {
 		query.SortMissions(rows, opts.sort, opts.desc)
 	}
@@ -723,6 +741,60 @@ func cmdMissions(a *app.App, opts options, rest []string) int {
 			stamp = m.LocalAt
 		}
 		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", stamp, m.Status, fmtMissionAmt(m.ContractCostAUEC, m.CostSource), fmtMissionAmt(m.PayoutAUEC, m.PayoutSource), fmtMissionAmt(m.NetAUEC, ""), m.Title)
+	}
+	w.Flush()
+	return ExitOK
+}
+
+func cmdHistory(a *app.App, opts options) int {
+	list, err := a.Sessions(opts.since, opts.day, opts.channel)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return ExitError
+	}
+	if opts.session != "" {
+		filtered := list[:0]
+		for _, s := range list {
+			if s.ID == opts.session {
+				filtered = append(filtered, s)
+			}
+		}
+		list = filtered
+	}
+	hidden, err := a.Store.HiddenIDs()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return ExitError
+	}
+	rows := query.History(list, hidden, opts.all)
+	if opts.json {
+		return writeJSON(rows)
+	}
+	w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
+	fmt.Fprintln(w, "TIME\tKIND\tDETAIL\tQTY\tAUEC")
+	for _, ev := range rows {
+		stamp := ev.At
+		if t, err := time.Parse(time.RFC3339Nano, ev.At); err == nil {
+			stamp = parser.FormatDisplay(t, a.Cfg.Hour12(), a.Cfg.SecondsVisible())
+		} else if t, err := time.Parse(time.RFC3339, ev.At); err == nil {
+			stamp = parser.FormatDisplay(t, a.Cfg.Hour12(), a.Cfg.SecondsVisible())
+		}
+		qty := ""
+		if ev.Kind == "trade" {
+			qty = fmt.Sprintf("%.2f", ev.Qty)
+		}
+		auec := ""
+		if ev.Kind == "trade" {
+			auec = fmt.Sprintf("%d", ev.AUEC)
+		}
+		detail := ev.Text
+		if ev.Side != "" {
+			detail = ev.Side + " " + ev.Text
+		}
+		if ev.Hidden {
+			detail += " (hidden)"
+		}
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", stamp, ev.Kind, detail, qty, auec)
 	}
 	w.Flush()
 	return ExitOK
@@ -743,18 +815,34 @@ func cmdServers(a *app.App, opts options) int {
 	} else if opts.desc {
 		desc = true
 	}
+	if col == "" {
+		col = "last"
+		desc = true
+	}
 	query.SortServers(servers, col, desc)
 	if opts.json {
 		return writeJSON(map[string]any{"servers": servers, "regions": regions})
 	}
 	w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(w, "SHARD\tNAME\tREGION\tJOINS\tTIME\tSERVER FPS\tSOURCE")
+	fmt.Fprintln(w, "SHARD\tBUILD\tVERSION\tNAME\tREGION\tJOINS\tTIME\tSERVER FPS\tSOURCE")
 	for _, s := range servers {
 		name := "no api"
 		if s.ShardName != nil && *s.ShardName != "" {
 			name = *s.ShardName
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t%d\t%s\t%s\t%s\n", s.Shard, name, s.RegionShort, s.Joins, parser.FormatDuration(s.TotalSec), fmtFPS(s.ServerFPS), fpsSource(s.ServerFPS))
+		ver := s.Version
+		if ver == "" {
+			ver = "—"
+		}
+		build := s.Build
+		if build == "" {
+			build = "—"
+		}
+		label := s.ShardDisplay
+		if label == "" {
+			label = s.Shard
+		}
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%d\t%s\t%s\t%s\n", label, build, ver, name, s.RegionShort, s.Joins, parser.FormatDuration(s.TotalSec), fmtFPS(s.ServerFPS), fpsSource(s.ServerFPS))
 	}
 	w.Flush()
 	fmt.Println()
@@ -814,7 +902,11 @@ func cmdStatus(a *app.App, opts options) int {
 	if st.ShardName != nil && *st.ShardName != "" {
 		name = *st.ShardName
 	}
-	fmt.Printf("shard: %s\n", st.CurrentShard)
+	shard := st.CurrentShardDisplay
+	if shard == "" {
+		shard = st.CurrentShard
+	}
+	fmt.Printf("shard: %s\n", shard)
 	fmt.Printf("shard_name: %s\n", name)
 	fmt.Printf("last_played: %s\n", st.LastPlayedLocal)
 	fmt.Printf("session_pnl: profit %d  cost %d  sale %d\n", st.SessionPnL.Profit, st.SessionPnL.Cost, st.SessionPnL.Sale)

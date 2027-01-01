@@ -206,7 +206,26 @@ func (d *Desktop) GetMissions(status string) (any, error) {
 	if picks, err := d.app.Store.ContractPicks(); err == nil {
 		query.MarkMissionPicks(rows, picks)
 	}
+	if hidden, err := d.app.Store.HiddenIDs(); err == nil {
+		query.MarkMissionHidden(rows, hidden)
+	}
 	return rows, nil
+}
+
+func (d *Desktop) SetHidden(key string, hidden bool) error {
+	return d.app.Store.SetHidden(key, hidden)
+}
+
+func (d *Desktop) GetHistory() (any, error) {
+	list, err := d.app.Sessions("", "", "")
+	if err != nil {
+		return nil, err
+	}
+	hidden, err := d.app.Store.HiddenIDs()
+	if err != nil {
+		return nil, err
+	}
+	return query.History(list, hidden, true), nil
 }
 
 func (d *Desktop) SetManualCost(missionID string, amount int64) error {
@@ -230,12 +249,17 @@ func (d *Desktop) GetServers() (any, error) {
 		return nil, err
 	}
 	servers := query.Servers(list)
-	query.SortServers(servers, d.app.Cfg.ServersSort, d.app.Cfg.ServersSortDesc || d.app.Cfg.ServersSort == "")
+	col, desc := d.app.Cfg.ServersSort, d.app.Cfg.ServersSortDesc
+	if col == "" {
+		col = "last"
+		desc = true
+	}
+	query.SortServers(servers, col, desc)
 	return map[string]any{
 		"servers": servers,
 		"regions": query.Regions(list),
-		"sort":    d.app.Cfg.ServersSort,
-		"desc":    d.app.Cfg.ServersSortDesc || d.app.Cfg.ServersSort == "",
+		"sort":    col,
+		"desc":    desc,
 	}, nil
 }
 

@@ -139,7 +139,22 @@ th.sortable .sort-btn {
   background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer;
   text-decoration: underline dotted;
 }
-.cost-editor { display: inline-flex; align-items: center; gap: 4px; }
+.cost-editor { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.money-cell { white-space: nowrap; }
+.pnl-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 16px; height: 16px; margin-left: 4px; padding: 0;
+  border: 1px solid var(--line); border-radius: 4px; background: var(--bg3);
+  color: var(--text); font-size: 11px; line-height: 1; vertical-align: middle; cursor: pointer;
+}
+.hide-dot {
+  width: 8px; height: 8px; margin-right: 8px; padding: 0; border-radius: 50%;
+  border: 0; background: var(--accent); cursor: pointer; vertical-align: middle;
+}
+.hide-dot.off { background: transparent; border: 1px solid var(--muted); }
+.hist-line { display: flex; align-items: baseline; gap: 0; }
+.dim { opacity: 0.45; }
+.show-hidden { margin-left: 8px; font-size: 12px; }
 .cost-input {
   width: 7.5rem; background: var(--bg3); color: var(--text); border: 1px solid var(--line);
   border-radius: 6px; padding: 3px 6px; font: inherit;
