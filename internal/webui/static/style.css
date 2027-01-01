@@ -88,8 +88,10 @@ nav { display: flex; gap: 6px; flex-wrap: wrap; }
   border: 0; line-height: 1.2;
 }
 .pill.on { background: #16382c; color: var(--accent2); }
-button.refresh-pill { cursor: pointer; font-family: inherit; }
+button.refresh-pill, button.update-pill { cursor: pointer; font-family: inherit; }
 button.refresh-pill:hover { color: var(--text); background: #2c3a48; }
+button.update-pill { background: #3a3214; color: var(--again); }
+button.update-pill:hover { color: var(--text); }
 
 main { flex: 1; overflow: auto; padding: 16px; min-width: 0; }
 .view { min-width: 0; }

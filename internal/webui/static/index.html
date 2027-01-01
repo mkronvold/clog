@@ -42,6 +42,7 @@
     </nav>
     <div class="top-status">
       <div id="live-pill" class="pill">idle</div>
+      <button id="btn-update" class="pill update-pill hidden" type="button">Update available</button>
       <button id="btn-refresh" class="pill refresh-pill" type="button">↻ Refresh</button>
     </div>
   </header>
@@ -108,11 +109,10 @@
         <input id="cfg-seconds" type="checkbox" />
       </label>
       <label class="setting-toggle">
-        <span>Auto-update (off by default; checks GitHub Releases at most once a day)</span>
+        <span>Auto-update (off by default; installs a newer GitHub Release when one is found)</span>
         <input id="cfg-autoupdate" type="checkbox" />
       </label>
       <div class="row update-row">
-        <button id="cfg-check-update">Check for updates</button>
         <button id="cfg-update-now" class="primary hidden">Update now</button>
         <span id="cfg-update-msg" class="hint"></span>
       </div>

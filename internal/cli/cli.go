@@ -892,6 +892,9 @@ func cmdStatus(a *app.App, opts options) int {
 	a.WaitTelemetry(1500 * time.Millisecond)
 	st := a.Status()
 	if opts.json {
+		up := a.CheckUpdatesDebounced()
+		st.UpdateAvailable = up.Available
+		st.LatestVersion = up.Latest
 		return writeJSON(st)
 	}
 	fmt.Printf("game_running: %v\n", st.GameRunning)
@@ -917,6 +920,11 @@ func cmdStatus(a *app.App, opts options) int {
 
 func cmdWatch(a *app.App, opts options) int {
 	a.StartLive()
+	a.StartUpdateWatch(func() {
+		if err := update.Restart(os.Args[1:]); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+		}
+	})
 	enc := json.NewEncoder(os.Stdout)
 	tick := time.NewTicker(2 * time.Second)
 	defer tick.Stop()

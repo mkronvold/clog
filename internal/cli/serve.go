@@ -17,6 +17,7 @@ func cmdServe(a *app.App, opts options) int {
 		listen = "127.0.0.1:8787"
 	}
 	a.StartLive()
+	a.StartUpdateWatch(api.RequestRestart)
 	fmt.Fprintf(os.Stderr, "clog serve listening on http://%s (read-only JSON API + web UI)\n", listen)
 	if err := api.ListenAndServe(listen, a); err != nil {
 		fmt.Fprintln(os.Stderr, err)

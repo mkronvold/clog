@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.2
+
+- The GUI, `serve`, and `watch` check GitHub Releases shortly after startup and every 20 minutes, whether or not auto-update is on. Opening Settings checks again unless the last check was under a minute ago, and shows the result inline. The Check now button is gone.
+- When an update is available and auto-update is off, an Update available pill sits next to the game status. Clicking it downloads, verifies, and installs the release. When auto-update is on, the update installs automatically. `clog status --json` includes `update_available` and `latest_version`.
+
 ## 0.3.1
 
 - Missions hide the default API source label and keep hints for manual, log, ambiguous, and payout mismatch. Time ranges show the end as a time only, and the Missions table stays within the window without a horizontal scrollbar at normal widths. Session headers include later acceptances and the session end. The manual cost editor stays inside the Cost column. The Accepted column is left-aligned and sized to the current time format, with the extra width given to the mission name. The hide-dot column is only as wide as the dot, so the Accepted time sits next to it.
