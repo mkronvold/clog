@@ -30,6 +30,9 @@ func requestRestart() {
 	restartOnce.Do(func() { close(restartCh) })
 }
 
+// RequestRestart asks serve to re-exec after a verified update.
+func RequestRestart() { requestRestart() }
+
 func osArgs() []string {
 	if len(os.Args) > 1 {
 		return os.Args[1:]
@@ -382,12 +385,10 @@ func Handler(a *app.App) http.Handler {
 		writeJSON(w, map[string]string{"version": update.Current()})
 	})
 	mux.HandleFunc("/api/update/check", func(w http.ResponseWriter, r *http.Request) {
-		res, err := update.Check()
-		if err != nil {
-			http.Error(w, err.Error(), 400)
-			return
-		}
-		writeJSON(w, res)
+		writeJSON(w, a.CheckUpdatesDebounced())
+	})
+	mux.HandleFunc("/api/update/status", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, a.UpdateState())
 	})
 	mux.HandleFunc("/api/update/apply", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {

@@ -890,6 +890,9 @@ func fmtFPS(s parser.FPSStats) string {
 func cmdStatus(a *app.App, opts options) int {
 	a.StartLive()
 	a.WaitTelemetry(1500 * time.Millisecond)
+	if opts.json {
+		a.CheckUpdatesDebounced()
+	}
 	st := a.Status()
 	if opts.json {
 		return writeJSON(st)
@@ -917,6 +920,11 @@ func cmdStatus(a *app.App, opts options) int {
 
 func cmdWatch(a *app.App, opts options) int {
 	a.StartLive()
+	a.StartUpdateWatch(func() {
+		if err := update.Restart(os.Args[1:]); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+		}
+	})
 	enc := json.NewEncoder(os.Stdout)
 	tick := time.NewTicker(2 * time.Second)
 	defer tick.Stop()

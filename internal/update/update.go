@@ -154,6 +154,12 @@ func applyLocked() error {
 	return nil
 }
 
+var (
+	releaseMu    sync.Mutex
+	releaseETag  string
+	releaseCache *Release
+)
+
 func latestRelease() (*Release, error) {
 	req, err := http.NewRequest(http.MethodGet, releasesLatestURL, nil)
 	if err != nil {
@@ -161,14 +167,27 @@ func latestRelease() (*Release, error) {
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("User-Agent", "clog/"+Current())
+	releaseMu.Lock()
+	etag := releaseETag
+	cached := releaseCache
+	releaseMu.Unlock()
+	if etag != "" {
+		req.Header.Set("If-None-Match", etag)
+	}
 	cli := &http.Client{Timeout: 20 * time.Second}
 	resp, err := cli.Do(req)
 	if err != nil {
 		return nil, err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotModified && cached != nil {
+		return cached, nil
+	}
 	if resp.StatusCode == http.StatusNotFound {
 		return nil, ErrNoRelease
+	}
+	if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusTooManyRequests {
+		return nil, fmt.Errorf("github releases: HTTP %d", resp.StatusCode)
 	}
 	if resp.StatusCode != 200 {
 		return nil, fmt.Errorf("github releases: HTTP %d", resp.StatusCode)
@@ -182,7 +201,12 @@ func latestRelease() (*Release, error) {
 	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
 		return nil, err
 	}
-	return &Release{Tag: raw.Tag, Name: raw.Name, HTMLURL: raw.HTMLURL, Assets: raw.Assets}, nil
+	rel := &Release{Tag: raw.Tag, Name: raw.Name, HTMLURL: raw.HTMLURL, Assets: raw.Assets}
+	releaseMu.Lock()
+	releaseETag = resp.Header.Get("ETag")
+	releaseCache = rel
+	releaseMu.Unlock()
+	return rel, nil
 }
 
 func pickAsset(assets []Asset) *Asset {

@@ -39,7 +39,7 @@ The desktop window title is **Citizen Log**. Title bar (right side, left to righ
 Version is injected at build time:
 
 ```bash
-go build -ldflags "-X github.com/mkronvold/clog/internal/version.Version=0.3.1" ...
+go build -ldflags "-X github.com/mkronvold/clog/internal/version.Version=0.3.2" ...
 ```
 
 Untagged local builds report `dev`.
@@ -49,14 +49,14 @@ Untagged local builds report `dev`.
 WebView2 is required at runtime. The Windows icon is embedded from `cmd/clog/rsrc_windows_amd64.syso` (generated from `build/windows/icon.ico`).
 
 ```bat
-go build -tags desktop,production -ldflags "-H windowsgui -X github.com/mkronvold/clog/internal/version.Version=0.3.1" -o clog.exe ./cmd/clog
+go build -tags desktop,production -ldflags "-H windowsgui -X github.com/mkronvold/clog/internal/version.Version=0.3.2" -o clog.exe ./cmd/clog
 ```
 
 ### Linux amd64 GUI
 
 ```bash
 sudo apt-get install gcc libgtk-3-dev libwebkit2gtk-4.1-dev
-CGO_ENABLED=1 go build -tags desktop,production,webkit2_41 -ldflags "-X github.com/mkronvold/clog/internal/version.Version=0.3.1" -o clog ./cmd/clog
+CGO_ENABLED=1 go build -tags desktop,production,webkit2_41 -ldflags "-X github.com/mkronvold/clog/internal/version.Version=0.3.2" -o clog ./cmd/clog
 ```
 
 The Linux window icon comes from `build/appicon.png`. A desktop entry is in `packaging/clog.desktop` with `packaging/clog.png`.
@@ -151,15 +151,19 @@ The Servers shards table is sortable by clicking a column header. The chosen col
 
 GitHub Releases on `mkronvold/clog` are the update source. `--check` reports whether a newer release exists. If the repository has no releases yet, `--check` prints that and exits 0; the Settings panel shows **No releases published yet**. `--update` downloads the matching asset, verifies SHA256 against `checksums.txt`, and replaces the running binary. On Windows the running exe is renamed aside first. `--update` does not depend on the auto-update setting.
 
-When Settings finds a newer release, it shows **Update now** with the new version. That button downloads, verifies the checksum, replaces the binary, and restarts, whether or not auto-update is on.
+The GUI, `clog serve`, and `clog watch` check GitHub Releases about 20 seconds after startup and every 20 minutes, whether or not auto-update is on. Failed checks are logged and retried later. Opening Settings runs a check unless the last one was under 60 seconds ago, and shows **Checking…**, **Up to date (v0.3.2)**, **Update available: vX**, or **Check failed**.
 
-Auto-update is off by default. When enabled, clog checks at most once a day at startup.
+When Settings finds a newer release, it shows **Update now** with the new version. That button downloads, verifies the checksum, replaces the binary, and restarts, whether or not auto-update is on. If auto-update is off, the same action is available from the **Update available** pill beside the game status.
+
+Auto-update is off by default. When enabled, a detected update is downloaded, verified, and installed automatically.
+
+`clog status --json` includes `update_available` and `latest_version` from that check. `--check` and `--update` are unchanged.
 
 The GUI shows **Offline** when the telemetry port refuses the connection. `clog status --json` keeps the full dial error in `telemetry.error`.
 
 Settings includes **UI scale**, from 50% to 200% in 5% steps, default 100%. The slider, number field, and **Reset to 100%** apply immediately to the desktop window and the browser UI. Ctrl+= or Ctrl++ zooms in, Ctrl+- zooms out, and Ctrl+0 resets. The value is stored as `ui_scale` in clog's `config.json`. `clog config set ui_scale 125` and `clog config get ui_scale` read and write the same setting. Card image copy stays at a fixed size.
 
-To cut a release, push a tag such as `v0.3.1`. The GitHub Actions workflow builds the Windows GUI exe, Linux GUI, and Linux CLI, then uploads those binaries plus `checksums.txt`.
+To cut a release, push a tag such as `v0.3.2`. The GitHub Actions workflow builds the Windows GUI exe, Linux GUI, and Linux CLI, then uploads those binaries plus `checksums.txt`.
 
 ## Telemetry passphrase
 

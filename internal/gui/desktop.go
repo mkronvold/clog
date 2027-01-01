@@ -121,6 +121,9 @@ func (d *Desktop) startup(ctx context.Context) {
 		runtime.WindowMaximise(ctx)
 	}
 	d.app.StartLive()
+	d.app.StartUpdateWatch(func() {
+		_ = update.Restart(os.Args[1:])
+	})
 	go d.persistLoop()
 }
 
@@ -313,7 +316,7 @@ func (d *Desktop) SaveConfig(cfg config.Config) error {
 
 func (d *Desktop) FindInstalls() []find.Install { return find.Search() }
 
-func (d *Desktop) CheckUpdate() (any, error) { return update.Check() }
+func (d *Desktop) CheckUpdate() (any, error) { return d.app.CheckUpdatesDebounced(), nil }
 
 func (d *Desktop) CopyText(text string) error {
 	return clipboard.CopyText(text)

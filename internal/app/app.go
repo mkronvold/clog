@@ -32,6 +32,8 @@ type App struct {
 	importProg store.ImportProgress
 
 	fpsStop chan struct{}
+
+	updates *update.Scheduler
 }
 
 type Status struct {
@@ -50,6 +52,8 @@ type Status struct {
 	Metrics             metrics.Snapshot   `json:"metrics"`
 	Telemetry           telemetry.Snapshot `json:"telemetry"`
 	ServerFPS           parser.FPSStats    `json:"server_fps,omitempty"`
+	UpdateAvailable     bool               `json:"update_available"`
+	LatestVersion       string             `json:"latest_version,omitempty"`
 }
 
 type Overview struct {
@@ -129,6 +133,7 @@ func (a *App) Close() {
 		a.Tele.Stop()
 	}
 	a.stopFPS()
+	a.stopUpdates()
 	if a.Store != nil {
 		a.Store.Close()
 	}
@@ -153,9 +158,6 @@ func (a *App) StartLive() {
 		a.Tele.Start()
 	}
 	a.startFPS()
-	if a.Cfg.AutoUpdate {
-		go a.maybeAutoUpdate()
-	}
 }
 
 func (a *App) startFPS() {
@@ -225,23 +227,59 @@ func (a *App) stopFPS() {
 	}
 }
 
-func (a *App) maybeAutoUpdate() {
-	if a.Cfg.LastUpdateCheck != "" {
-		if t, err := time.Parse(time.RFC3339, a.Cfg.LastUpdateCheck); err == nil && time.Since(t) < 24*time.Hour {
-			return
-		}
-	}
-	res, err := update.Check()
-	stamp := time.Now().UTC().Format(time.RFC3339)
-	if saved, err := config.Update(func(cfg *config.Config) {
-		cfg.LastUpdateCheck = stamp
-	}); err == nil {
-		a.Cfg.LastUpdateCheck = saved.LastUpdateCheck
-	}
-	if err != nil || !res.Available {
+// StartUpdateWatch checks GitHub Releases shortly after startup and every 20 minutes.
+// It is for the GUI and long-running serve/watch processes.
+func (a *App) StartUpdateWatch(restart func()) {
+	a.mu.Lock()
+	if a.updates != nil {
+		a.mu.Unlock()
 		return
 	}
-	_ = update.Apply()
+	sched := update.NewScheduler(func() bool {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		return a.Cfg.AutoUpdate
+	}, restart)
+	a.updates = sched
+	a.mu.Unlock()
+	sched.Start()
+}
+
+func (a *App) UpdateState() update.State {
+	a.mu.Lock()
+	sched := a.updates
+	a.mu.Unlock()
+	if sched == nil {
+		return update.State{Current: update.Current()}
+	}
+	return sched.Snapshot()
+}
+
+func (a *App) CheckUpdatesDebounced() update.State {
+	a.mu.Lock()
+	sched := a.updates
+	a.mu.Unlock()
+	if sched == nil {
+		res, err := update.Check()
+		st := update.State{Current: res.Current, Latest: res.Latest, Available: res.Available, NoRelease: res.NoRelease, Checked: err == nil}
+		if err != nil {
+			st.Failed = true
+			st.Error = err.Error()
+		}
+		st.ShowPill = update.Notice(st.Available, a.Cfg.AutoUpdate) == "pill"
+		return st
+	}
+	return sched.CheckDebounced()
+}
+
+func (a *App) stopUpdates() {
+	a.mu.Lock()
+	sched := a.updates
+	a.updates = nil
+	a.mu.Unlock()
+	if sched != nil {
+		sched.Stop()
+	}
 }
 
 func (a *App) ReloadConfig() error {
@@ -456,6 +494,9 @@ func (a *App) Status() Status {
 			st.ServerFPS.Source = "telemetry"
 		}
 	}
+	up := a.UpdateState()
+	st.UpdateAvailable = up.Available
+	st.LatestVersion = up.Latest
 	return st
 }
 

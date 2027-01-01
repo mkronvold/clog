@@ -46,6 +46,7 @@ const api = {
     return send("/api/import?background=1", {});
   },
   async checkUpdate() { return native ? Desktop().CheckUpdate() : get("/api/update/check"); },
+  async updateStatus() { return native ? Desktop().CheckUpdate() : get("/api/update/status"); },
   async applyUpdate() {
     if (native) return Desktop().ApplyUpdate();
     return send("/api/update/apply", {});
@@ -296,6 +297,7 @@ document.querySelectorAll(".nav").forEach((btn) => {
     document.querySelectorAll(".view").forEach((v) => v.classList.add("hidden"));
     $("view-" + view).classList.remove("hidden");
     refresh();
+    refreshUpdatePill();
   });
 });
 
@@ -305,6 +307,7 @@ $("cfg-save").onclick = saveSettings;
 $("btn-refresh").onclick = async () => {
   await api.refreshSizes();
   await refresh();
+  await refreshUpdatePill();
 };
 $("cfg-scale").oninput = () => applyUIScale($("cfg-scale").value, true);
 $("cfg-scale-num").onchange = () => applyUIScale($("cfg-scale-num").value, true);
@@ -342,8 +345,8 @@ $("split").addEventListener("cancel", (e) => {
   $(id).addEventListener("change", () => { saveSplitPrefs(); renderSplit(); });
 });
 $("split-copy").onclick = copyPerShare;
-$("cfg-check-update").onclick = checkUpdate;
 $("cfg-update-now").onclick = installUpdate;
+$("btn-update").onclick = installUpdate;
 
 if (native) {
   $("btn-pin").onclick = async () => {
@@ -1829,6 +1832,7 @@ async function openSettings() {
   $("find-results").innerHTML = "";
   $("cfg-msg").textContent = "";
   $("cfg-update-now").classList.add("hidden");
+  checkUpdate();
   try {
     const v = await api.version();
     const ver = (v && (v.version || v.Version)) || "dev";
@@ -1883,19 +1887,53 @@ async function checkUpdate() {
   $("cfg-update-now").classList.add("hidden");
   try {
     const r = await api.checkUpdate();
-    $("cfg-update-msg").textContent = updateCheckLabel(r);
-    const available = r && (r.available || r.Available);
-    if (available) {
-      const latest = versionLabel(r.latest || r.Latest);
-      $("cfg-update-now").textContent = "Update now (" + latest + ")";
-      $("cfg-update-now").classList.remove("hidden");
-    }
+    showUpdateState(r);
   } catch (err) {
     const msg = String(err.message || err);
     $("cfg-update-msg").textContent = /HTTP 404|no releases published yet/i.test(msg)
       ? "No releases published yet"
-      : msg;
+      : "Check failed";
   }
+}
+
+function showUpdateState(r) {
+  if (r && (r.failed || r.Failed)) {
+    $("cfg-update-msg").textContent = "Check failed";
+    $("cfg-update-now").classList.add("hidden");
+    return;
+  }
+  $("cfg-update-msg").textContent = updateCheckLabel(r);
+  const available = r && (r.available || r.Available);
+  if (available) {
+    const latest = versionLabel(r.latest || r.Latest);
+    $("cfg-update-now").textContent = "Update now (" + latest + ")";
+    $("cfg-update-now").classList.remove("hidden");
+  } else {
+    $("cfg-update-now").classList.add("hidden");
+  }
+  paintUpdatePill(r);
+}
+
+let lastUpdateNotice = "";
+async function refreshUpdatePill() {
+  try {
+    const r = await api.updateStatus();
+    paintUpdatePill(r);
+    const notice = r && (r.notice || r.Notice);
+    if (notice && notice !== lastUpdateNotice) {
+      lastUpdateNotice = notice;
+      toast(notice);
+    }
+  } catch (_) {}
+}
+
+function paintUpdatePill(r) {
+  const pill = $("btn-update");
+  if (!pill) return;
+  const show = r && (r.show_pill || r.ShowPill);
+  const latest = versionLabel((r && (r.latest || r.Latest)) || "");
+  pill.classList.toggle("hidden", !show);
+  pill.title = show ? ("Update available: " + latest) : "";
 }
 
 async function waitForServer() {
@@ -1911,18 +1949,24 @@ async function waitForServer() {
 
 async function installUpdate() {
   $("cfg-update-now").disabled = true;
+  $("btn-update").disabled = true;
   $("cfg-update-msg").textContent = "Downloading and verifying…";
+  toast("Downloading and verifying…");
   try {
     await api.applyUpdate();
     $("cfg-update-msg").textContent = "Update installed. Restarting…";
+    toast("Update installed. Restarting…");
     if (!native) {
       await waitForServer();
       location.reload();
       return;
     }
   } catch (err) {
-    $("cfg-update-msg").textContent = err.message || String(err);
+    const msg = err.message || String(err);
+    $("cfg-update-msg").textContent = msg;
+    toast(msg);
     $("cfg-update-now").disabled = false;
+    $("btn-update").disabled = false;
   }
 }
 
@@ -2010,3 +2054,4 @@ api.config().then((cfg) => {
   refresh();
 }).catch(() => refresh());
 setInterval(() => { if (view === "overview") refresh(); }, 60000);
+setInterval(refreshUpdatePill, 15000);
