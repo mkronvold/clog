@@ -101,6 +101,7 @@ main { flex: 1; overflow: auto; padding: 16px; min-width: 0; }
   min-width: 0; overflow: hidden;
 }
 .table-wrap { overflow-x: auto; max-width: 100%; }
+#view-missions .table-wrap { overflow-x: hidden; }
 .card h3 { margin: 0 0 8px; font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
 .card .big { font-size: 22px; font-weight: 650; }
 .muted { color: var(--muted); }
@@ -140,7 +141,27 @@ th.sortable .sort-btn {
   text-decoration: underline dotted;
 }
 .cost-editor { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
-.money-cell { white-space: nowrap; }
+.mission-table .money-cell { overflow: hidden; }
+.mission-table .cost-editor {
+  display: flex; width: 100%; max-width: 100%; gap: 2px; min-width: 0;
+}
+.mission-table .cost-input {
+  flex: 1 1 auto; min-width: 60px; width: auto; max-width: 100%;
+}
+.mission-table .cost-save, .mission-table .cost-clear {
+  flex: 0 0 18px; width: 18px; height: 18px; font-size: 11px;
+}
+.money-cell, .when-cell { white-space: nowrap; }
+.mission-card { overflow: hidden; }
+.mission-table { table-layout: fixed; width: 100%; }
+.mission-table th, .mission-table td { padding: 6px 6px; }
+.mission-table .mission-title {
+  white-space: normal; overflow: hidden; text-overflow: ellipsis;
+  max-width: 0;
+}
+.mission-table th:nth-child(2), .mission-table td.when-cell { width: 15.5rem; }
+.mission-table th:nth-child(3) { width: 6.5rem; }
+.mission-table th:nth-child(4), .mission-table th:nth-child(5), .mission-table th:nth-child(6) { width: 8.5rem; }
 .pnl-btn {
   display: inline-flex; align-items: center; justify-content: center;
   width: 16px; height: 16px; margin-left: 4px; padding: 0;
